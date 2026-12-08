@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pranam Mithila — Partner & Operations Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --maroon: #801830;
+      --maroon-light: #9E2A45;
+      --blush: #FDF2F4;
+      --teal: #0D9488;
+      --aqua: #2DD4BF;
+      --mint: #F0FDFA;
+      --ink: #1F2937;
+      --muted: #6B7280;
+      --border: rgba(128,24,48,0.14);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', sans-serif; }
+    body { background: linear-gradient(160deg, var(--blush) 0%, #fff 40%, var(--mint) 100%); color: var(--ink); min-height: 100vh; }
+    .hidden { display: none !important; }
+    .pill { border-radius: 9999px !important; }
+    button { cursor: pointer; border: none; font-weight: 700; transition: all .2s; }
+    button:active { transform: scale(0.97); }
+
+    header { position: sticky; top: 0; z-index: 50; background: rgba(255,255,255,0.92); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; }
+    .logo-trigger { display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; }
+    .logo-img { width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--maroon); object-fit: cover; background: #fff; }
+    .hamburger { width: 40px; height: 40px; border-radius: 9999px; background: var(--blush); color: var(--maroon); font-size: 20px; display: flex; align-items: center; justify-content: center; }
+
+    .login-wrap { min-height: calc(100vh - 64px); display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .login-card { width: 100%; max-width: 420px; background: rgba(255,255,255,0.94); border: 1px solid var(--border); border-radius: 28px; padding: 26px 22px; box-shadow: 0 18px 40px rgba(128,24,48,0.1); }
+    .role-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: var(--blush); padding: 5px; border-radius: 9999px; margin-bottom: 18px; }
+    .role-tab { padding: 10px; border-radius: 9999px; background: transparent; color: var(--maroon); font-size: 14px; }
+    .role-tab.active { background: linear-gradient(135deg, var(--maroon), var(--maroon-light)); color: #fff; box-shadow: 0 4px 12px rgba(128,24,48,0.25); }
+
+    .drawer-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 90; }
+    .drawer { position: fixed; top: 0; left: 0; bottom: 0; width: 280px; background: #fff; z-index: 100; padding: 16px 12px; overflow-y: auto; transform: translateX(-100%); transition: transform .25s ease; box-shadow: 8px 0 28px rgba(0,0,0,0.16); display: flex; flex-direction: column; gap: 6px; }
+    .drawer.open { transform: translateX(0); }
+    .nav-btn { width: 100%; text-align: left; padding: 10px 14px; border-radius: 9999px; background: transparent; color: var(--ink); font-size: 13px; }
+    .nav-btn.active, .nav-btn:hover { background: var(--blush); color: var(--maroon); }
+
+    .container { max-width: 1050px; margin: 0 auto; padding: 14px; }
+    .card { background: #fff; border: 1px solid var(--border); border-radius: 20px; padding: 16px; margin-bottom: 14px; box-shadow: 0 4px 14px rgba(0,0,0,0.04); }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .stat-box { background: linear-gradient(135deg, var(--blush), #fff); border: 1px solid var(--border); border-radius: 18px; padding: 14px; }
+    .stat-val { font-size: 22px; font-weight: 800; color: var(--maroon); margin-top: 4px; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+    .field input, .field select, .field textarea { width: 100%; padding: 10px 14px; border: 1.5px solid #E5E7EB; border-radius: 14px; font-size: 14px; outline: none; }
+    .btn-maroon { background: linear-gradient(135deg, var(--maroon), var(--maroon-light)); color: #fff; padding: 11px 18px; border-radius: 9999px; font-size: 13px; }
+    .btn-teal { background: linear-gradient(135deg, var(--teal), #14B8A6); color: #fff; padding: 11px 18px; border-radius: 9999px; font-size: 13px; }
+    .btn-soft { background: var(--blush); color: var(--maroon); padding: 8px 14px; border-radius: 9999px; font-size: 12px; }
+
+    .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.52); z-index: 120; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .modal-card { background: #fff; width: 100%; max-width: 460px; max-height: 90vh; overflow-y: auto; border-radius: 24px; padding: 18px; }
+    .modal-top { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .close-x { width: 34px; height: 34px; border-radius: 9999px; background: var(--blush); color: var(--maroon); font-size: 17px; display: flex; align-items: center; justify-content: center; }
+
+    .ai-half-pill { position: fixed; right: 0; bottom: 24px; z-index: 70; background: linear-gradient(135deg, var(--teal), var(--maroon)); color: #fff; padding: 10px 14px 10px 16px; border-radius: 9999px 0 0 9999px; font-size: 13px; box-shadow: -4px 6px 20px rgba(128,24,48,0.28); }
+    .chat-box { height: 240px; overflow-y: auto; background: #F9FAFB; border-radius: 16px; padding: 10px; display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+    .msg { max-width: 82%; padding: 8px 12px; border-radius: 14px; font-size: 13px; }
+    .msg.me { align-self: flex-end; background: var(--maroon); color: #fff; }
+    .msg.other { align-self: flex-start; background: var(--mint); border: 1px solid rgba(13,148,136,0.2); }
+
+    .duty-pill { padding: 12px 24px; border-radius: 9999px; font-size: 15px; font-weight: 800; color: #fff; }
+    .duty-on { background: var(--teal); box-shadow: 0 6px 18px rgba(13,148,136,0.35); }
+    .duty-off { background: #6B7280; }
+    .bal-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 0; border-bottom: 1px solid #F3F4F6; }
+    .bal-row:last-child { border-bottom: none; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <button id="menuBtn" class="hamburger hidden" onclick="toggleDrawer(true)">☰</button>
+      <div class="logo-trigger" onclick="onLogoClick()" title="Pranam Mithila">
+        <img class="logo-img" src="https://drive.google.com/thumbnail?id=1v4f5HEoL-z8XFBMiFfZheZdw9CTzPQGY&sz=w400" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><circle cx=%2250%22 cy=%2250%22 r=%2250%22 fill=%22%23801830%22/><text x=%2250%22 y=%2262%22 font-size=%2240%22 fill=%22white%22 text-anchor=%22middle%22 font-family=%22sans-serif%22 font-weight=%22bold%22>PM</text></svg>'" />
+        <div>
+          <div style="font-weight:800;color:var(--maroon);font-size:15px;">Pranam Mithila</div>
+          <div id="roleSubtitle" style="font-size:11px;color:var(--teal);font-weight:700;">Partner Portal</div>
+        </div>
+      </div>
+    </div>
+    <div id="headerActions" class="hidden" style="display:flex;gap:8px;align-items:center;">
+      <button id="soundBtn" class="btn-soft" onclick="unlockSound()">🔔 Enable Sound</button>
+      <button class="btn-soft" onclick="logout()">Logout</button>
+    </div>
+  </header>
+
+  <section id="loginScreen" class="login-wrap">
+    <div class="login-card">
+      <h2 style="text-align:center;color:var(--maroon);margin-bottom:6px;">Partner Login</h2>
+      <p style="text-align:center;font-size:12px;color:var(--muted);margin-bottom:16px;">Credentials are created by Pranam Mithila Manager</p>
+      <div class="role-tabs">
+        <button id="tabRider" class="role-tab active" onclick="setLoginRole('RIDER')">🛵 Rider Login</button>
+        <button id="tabSeller" class="role-tab" onclick="setLoginRole('SELLER')">🏪 Seller Login</button>
+      </div>
+      <div class="field"><label>Username</label><input id="loginUser" type="text" placeholder="Enter username" /></div>
+      <div class="field"><label>Password</label><input id="loginPass" type="password" placeholder="Enter password" onkeydown="if(event.key==='Enter')doLogin()" /></div>
+      <button class="btn-maroon" style="width:100%;margin-top:6px;" onclick="doLogin()">Sign In</button>
+    </div>
+  </section>
+
+  <div id="managerLoginModal" class="modal-bg hidden">
+    <div class="modal-card">
+      <div class="modal-top">
+        <button class="close-x" onclick="closeModal('managerLoginModal')">✕</button>
+        <h3 style="color:var(--maroon);">🔐 Manager Authentication</h3>
+      </div>
+      <div class="field"><label>Username</label><input id="mgrUser" type="text" placeholder="Manager Username" /></div>
+      <div class="field"><label>Password</label><input id="mgrPass" type="password" placeholder="Manager Password" /></div>
+      <div class="field"><label>Security Passcode</label><input id="mgrCode" type="password" placeholder="Security Passcode" /></div>
+      <div class="field"><label>Master OTP</label><input id="mgrOtp" type="password" placeholder="Master OTP" onkeydown="if(event.key==='Enter')doManagerLogin()" /></div>
+      <button class="btn-maroon" style="width:100%;" onclick="doManagerLogin()">Verify & Enter Dashboard</button>
+    </div>
+  </div>
+
+  <div id="drawerBg" class="drawer-bg hidden" onclick="toggleDrawer(false)"></div>
+  <aside id="drawer" class="drawer">
+    <div class="modal-top">
+      <button class="close-x" onclick="toggleDrawer(false)">✕</button>
+      <strong id="drawerRoleTitle" style="color:var(--maroon);">Menu</strong>
+    </div>
+    <div id="drawerMenuItems" style="display:flex;flex-direction:column;gap:6px;"></div>
+  </aside>
+
+  <main id="appContainer" class="container hidden"></main>
+
+  <div id="ringModal" class="modal-bg hidden">
+    <div class="modal-card" style="border:3px solid var(--maroon);text-align:center;">
+      <div class="modal-top">
+        <button class="close-x" onclick="stopRing();closeModal('ringModal')">✕</button>
+        <h3 style="color:var(--maroon);" id="ringTitle">🔔 New Order Alert!</h3>
+      </div>
+      <div id="ringBody" style="font-size:14px;margin-bottom:16px;"></div>
+      <button class="btn-teal" style="width:100%;" onclick="stopRing();closeModal('ringModal')">Acknowledge & View</button>
+    </div>
+  </div>
+
+  <button class="ai-half-pill" onclick="document.getElementById('aiModal').classList.remove('hidden')">✨ Mithila AI</button>
+  <div id="aiModal" class="modal-bg hidden">
+    <div class="modal-card">
+      <div class="modal-top">
+        <button class="close-x" onclick="closeModal('aiModal')">✕</button>
+        <h3 style="color:var(--maroon);">✨ Mithila AI (Partner Assistant)</h3>
+      </div>
+      <div id="aiChatBox" class="chat-box">
+        <div class="msg other">🙏 Namaste! Ask Mithila AI to write product descriptions, calculate margins, or assist with operations.</div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <input id="aiInput" type="text" placeholder="Ask Mithila AI..." style="flex:1;padding:10px 14px;border:1.5px solid #E5E7EB;border-radius:9999px;" onkeydown="if(event.key==='Enter')askAi()" />
+        <button class="btn-teal" onclick="askAi()">Send</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+const API_URL = "https://script.google.com/macros/s/AKfycbw1kfmMhri7yL9hQml63_9rvbmt4-oot6K-sUur467TVEJ7PCkfVxfRNlml6WMMKOLFv5Q/exec";
+let loginRole = "RIDER";
+let currentUser = null;
+let portalData = {};
+let activeSection = "";
+let soundEnabled = false;
+let audioCtx = null;
+let ringInterval = null;
+let pollTimer = null;
+let gpsTimer = null;
+let seenIds = new Set();
+
+let authToken = null;
+let portalVersion = "";
+let pollCount = 0;
+
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+const FALLBACK_IMG = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="#FDECEF"/><text x="60" y="72" font-size="46" text-anchor="middle">🍽️</text></svg>');
+document.addEventListener("error", e => {
+  const t = e.target;
+  if (t && t.tagName === "IMG" && !t.dataset.fb) { t.dataset.fb = "1"; t.src = FALLBACK_IMG; }
+}, true);
+
+async function api(payload) {
+  if (!API_URL || API_URL.includes("PASTE_YOUR")) return { ok: false, error: "Paste your Apps Script Web App URL in portal.html first." };
+  try {
+    if (authToken) payload.token = authToken;
+    const res = await fetch(API_URL, { method: "POST", body: JSON.stringify(payload) });
+    const json = await res.json();
+    if (json && json.code === "AUTH" && currentUser) {
+      logout();
+      alert("Your session has ended. Please log in again.");
+    }
+    const SILENT = ["login", "bootstrapPortal", "updateRiderLocation", "askMithilaAi", "saveGeminiKey", "updateOrderStatus", "managerConfirmOrder", "setUserStatus", "settlePayout"];
+    if (json && !json.ok && json.error && json.code !== "AUTH" && SILENT.indexOf(payload.action) === -1) alert(json.error);
+    return json;
+  } catch (e) {
+    return { ok: false, error: "Couldn't reach the server. Check your internet and try again.", network: true };
+  }
+}
+
+function setLoginRole(r) {
+  loginRole = r;
+  document.getElementById("tabRider").classList.toggle("active", r === "RIDER");
+  document.getElementById("tabSeller").classList.toggle("active", r === "SELLER");
+}
+
+function onLogoClick() {
+  if (!currentUser) document.getElementById("managerLoginModal").classList.remove("hidden");
+}
+
+async function doLogin() {
+  const username = document.getElementById("loginUser").value.trim();
+  const password = document.getElementById("loginPass").value.trim();
+  const res = await api({ action: "login", role: loginRole, username, password });
+  if (!res.ok) return alert(res.error || "Login failed");
+  authToken = res.token;
+  startSession(res.user);
+}
+
+async function doManagerLogin() {
+  const res = await api({
+    action: "login", role: "MANAGER",
+    username: document.getElementById("mgrUser").value.trim(),
+    password: document.getElementById("mgrPass").value.trim(),
+    passcode: document.getElementById("mgrCode").value.trim(),
+    masterOtp: document.getElementById("mgrOtp").value.trim()
+  });
+  if (!res.ok) return alert(res.error || "Manager authentication failed");
+  authToken = res.token;
+  closeModal("managerLoginModal");
+  startSession(res.user);
+}
+
+function startSession(user) {
+  currentUser = user;
+  seenIds.clear();
+  portalVersion = ""; pollCount = 0;
+  document.getElementById("loginScreen").classList.add("hidden");
+  document.getElementById("appContainer").classList.remove("hidden");
+  document.getElementById("menuBtn").classList.remove("hidden");
+  document.getElementById("headerActions").classList.remove("hidden");
+  document.getElementById("roleSubtitle").textContent = `${user.role} • ${user.name}`;
+  buildDrawer();
+  activeSection = user.role === "MANAGER" ? "orders" : (user.role === "SELLER" ? "menu" : "home");
+  refreshPortal(true);
+  clearInterval(pollTimer);
+  pollTimer = setInterval(() => { pollCount++; refreshPortal(false, pollCount % 4 === 0); }, 15000);
+  if (user.role === "RIDER") startRiderGps();
+}
+
+function logout() {
+  currentUser = null;
+  authToken = null;
+  portalVersion = "";
+  clearInterval(pollTimer);
+  clearInterval(gpsTimer);
+  stopRing();
+  document.getElementById("loginScreen").classList.remove("hidden");
+  document.getElementById("appContainer").classList.add("hidden");
+  document.getElementById("menuBtn").classList.add("hidden");
+  document.getElementById("headerActions").classList.add("hidden");
+  document.getElementById("roleSubtitle").textContent = "Partner Portal";
+}
+
+function unlockSound() {
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  soundEnabled = true;
+  document.getElementById("soundBtn").textContent = "🔔 Sound ON";
+  playBeep();
+}
+function playBeep() {
+  if (!soundEnabled || !audioCtx) return;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = "sine"; o.frequency.value = 880;
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(); g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.5);
+  o.stop(audioCtx.currentTime + 0.5);
+}
+function triggerRing(title, html) {
+  document.getElementById("ringTitle").textContent = title;
+  document.getElementById("ringBody").innerHTML = html;
+  document.getElementById("ringModal").classList.remove("hidden");
+  stopRing();
+  playBeep();
+  ringInterval = setInterval(playBeep, 1200);
+}
+function stopRing() { if (ringInterval) { clearInterval(ringInterval); ringInterval = null; } }
+
+async function refreshPortal(isFirst, force) {
+  if (!currentUser) return;
+  const res = await api({ action: "bootstrapPortal", version: (isFirst || force) ? "" : portalVersion });
+  if (!res.ok) return;
+  if (res.unchanged) return;
+  portalVersion = res.version || "";
+  portalData = res;
+
+  if (currentUser.role === "MANAGER") {
+    (res.orders || []).forEach(o => {
+      if (o.Status === "PLACED") {
+        const key = "MGR_" + o.OrderId;
+        if (!seenIds.has(key)) {
+          seenIds.add(key);
+          if (!isFirst) triggerRing("🔔 New Customer Order!", `<strong>${esc(o.OrderId)}</strong> • ₹${Number(o.GrandTotal)}<br>${esc(o.CustomerName)} (${Number(o.DistanceKm)} km)<br>Confirm order to alert Shop Owner, then assign a Rider.`);
+        }
+      }
+    });
+  }
+  if (currentUser.role === "SELLER") {
+    (res.orders || []).forEach(o => {
+      if (o.status === "CONFIRMED" || o.status === "RIDER_ASSIGNED") {
+        const key = "SLR_" + o.orderId;
+        if (!seenIds.has(key)) {
+          seenIds.add(key);
+          if (!isFirst) triggerRing("🔔 Confirmed Order for Your Shop!", `<strong>${esc(o.orderId)}</strong><br>Your Shop CP: <strong>₹${Number(o.totalSellerCp)}</strong><br>Start preparing items!`);
+        }
+      }
+    });
+  }
+  if (currentUser.role === "RIDER") {
+    (res.orders || []).forEach(o => {
+      if (o.status === "RIDER_ASSIGNED") {
+        const key = "RDR_" + o.orderId;
+        if (!seenIds.has(key)) {
+          seenIds.add(key);
+          if (!isFirst) triggerRing("🛵 New Delivery Assigned!", `<strong>${esc(o.orderId)}</strong><br>Pickup: ${esc((o.pickupShops || []).join(", "))}<br>Order Payout: <strong>₹${Number(o.riderPayout)}</strong>`);
+        }
+      }
+    });
+  }
+  renderSection();
+}
+
+function startRiderGps() {
+  if (!navigator.geolocation) return;
+  const push = () => {
+    if (!currentUser || !portalData.onDuty) return;
+    navigator.geolocation.getCurrentPosition(p => {
+      api({ action: "updateRiderLocation", lat: p.coords.latitude, lng: p.coords.longitude });
+    });
+  };
+  push();
+  gpsTimer = setInterval(push, 15000);
+}
+
+function buildDrawer() {
+  const menus = {
+    MANAGER: [
+      ["orders", "📦 Orders"], ["shops", "🏪 Shops"], ["rider", "🛵 Rider & Sellers"],
+      ["geofence", "📍 Geofencing of Delivery Location"], ["promos", "🏷️ Promo Codes"],
+      ["menu", "📋 Menu (Auto-Approve)"], ["requests", "✅ New Product Request"],
+      ["category", "🗂️ Category"], ["finance", "💰 Finance & Payouts"],
+      ["chat_seller", "💬 Seller Chat"], ["chat_customer", "💬 Customer Chat"],
+      ["chat_rider", "💬 Rider Chat"], ["notification", "🔔 Notification & Settings"]
+    ],
+    SELLER: [
+      ["menu", "📋 Menu"], ["finance", "💰 Finance (CP Only)"],
+      ["chat", "💬 Support Chat"], ["help", "📞 Help"], ["add_prod", "➕ Add New Products"]
+    ],
+    RIDER: [
+      ["home", "🏠 Home (Duty & Active)"], ["earning", "💰 My Earning"],
+      ["history", "📜 Order History"], ["chat", "💬 Support Chat"], ["help", "📞 Help"]
+    ]
+  };
+  document.getElementById("drawerRoleTitle").textContent = currentUser.role + " Menu";
+  document.getElementById("drawerMenuItems").innerHTML = menus[currentUser.role].map(([id, label]) =>
+    `<button class="nav-btn" id="nav_${id}" onclick="activeSection='${id}';toggleDrawer(false);renderSection();">${label}</button>`
+  ).join("");
+}
+
+function toggleDrawer(open) {
+  document.getElementById("drawer").classList.toggle("open", open);
+  document.getElementById("drawerBg").classList.toggle("hidden", !open);
+}
+
+function renderSection() {
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+  const actBtn = document.getElementById("nav_" + activeSection);
+  if (actBtn) actBtn.classList.add("active");
+  const c = document.getElementById("appContainer");
+
+  if (currentUser.role === "MANAGER") renderManager(c);
+  else if (currentUser.role === "SELLER") renderSeller(c);
+  else renderRider(c);
+}
+
+function renderManager(c) {
+  const d = portalData;
+  const riders = (d.users || []).filter(u => u.Role === "RIDER");
+
+  if (activeSection === "orders") {
+    c.innerHTML = `<h3 style="color:var(--maroon);margin-bottom:10px;">📦 Live Orders Dispatch</h3>` +
+      (d.orders || []).map(o => `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+            <strong style="color:var(--maroon);">${esc(o.OrderId)} • ₹${Number(o.GrandTotal)} (${esc(o.PaymentMethod)})</strong>
+            <span class="pill" style="background:var(--mint);color:var(--teal);padding:4px 12px;font-size:12px;font-weight:800;">${esc(o.Status)}</span>
+          </div>
+          <div style="font-size:13px;margin:6px 0;">
+            👤 ${esc(o.CustomerName)} (${esc(o.CustomerPhone)}) • ${Number(o.DistanceKm)} km<br>
+            📍 ${esc(o.CustomerAddress)} • OTP: <strong>${esc(o.DeliveryOtp)}</strong>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center;">
+            ${o.Status === "PLACED" ? `<button class="btn-teal" onclick="mgrConfirm('${esc(o.OrderId)}')">✅ Confirm Order (Ring Seller)</button>` : ''}
+            <select id="rdr_${esc(o.OrderId)}" style="padding:8px 12px;border-radius:9999px;border:1.5px solid #E5E7EB;">
+              <option value="">Select Rider...</option>
+              ${riders.map(r => `<option value="${esc(r.UserId)}" ${o.AssignedRiderId===r.UserId?'selected':''}>${esc(r.Name)} (${String(r.OnDuty)==='true'?'ON':'OFF'})</option>`).join("")}
+            </select>
+            <button class="btn-maroon" onclick="mgrAssign('${esc(o.OrderId)}')">🛵 Assign Rider (Ring Rider)</button>
+          </div>
+        </div>
+      `).join("");
+  }
+
+  else if (activeSection === "shops") {
+    c.innerHTML = `
+      <div class="card">
+        <h3 style="color:var(--maroon);margin-bottom:10px;">🏪 Add / Update Shop (Zomato Banner)</h3>
+        <div class="grid-2">
+          <div class="field"><label>Shop Name</label><input id="shName" placeholder="e.g. Vrinda Milk Farm" /></div>
+          <div class="field"><label>Best-Selling Product Header</label><input id="shBest" placeholder="e.g. Fresh Malai Paneer" /></div>
+          <div class="field"><label>Banner Image URL</label><input id="shBanner" placeholder="HTTPS image URL" /></div>
+          <div class="field"><label>Prep Wait Time (mins)</label><input id="shPrep" type="number" value="12" /></div>
+        </div>
+        <button class="btn-maroon" onclick="saveShopForm()">Save Shop</button>
+      </div>
+      ${(d.shops||[]).map(s => `
+        <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+          <div><strong>${esc(s.Name)}</strong><div style="font-size:12px;color:var(--muted);">ID: ${esc(s.ShopId)} • Header: ${esc(s.BestSellerTitle)} • ${Number(s.PrepMins)} mins</div></div>
+          <button class="btn-soft" onclick="delRec('deleteShop','shopId','${esc(s.ShopId)}')">Delete</button>
+        </div>
+      `).join("")}
+    `;
+  }
+
+  else if (activeSection === "rider") {
+    c.innerHTML = `
+      <div class="card">
+        <h3 style="color:var(--maroon);margin-bottom:10px;">👤 Create Rider / Seller Credentials</h3>
+        <div class="grid-2">
+          <div class="field"><label>Role</label><select id="uRole"><option value="RIDER">Rider</option><option value="SELLER">Seller</option></select></div>
+          <div class="field"><label>Full Name</label><input id="uName" /></div>
+          <div class="field"><label>Username</label><input id="uUser" /></div>
+          <div class="field"><label>Password</label><input id="uPass" type="password" placeholder="Min 6 characters" autocomplete="new-password" /></div>
+          <div class="field"><label>Phone</label><input id="uPhone" /></div>
+          <div class="field"><label>Shop (For Seller)</label><select id="uShop"><option value="">None</option>${(d.shops||[]).map(s=>`<option value="${esc(s.ShopId)}">${esc(s.Name)}</option>`).join("")}</select></div>
+        </div>
+        <button class="btn-maroon" onclick="createUserForm()">Create Account</button>
+      </div>
+      ${(d.users||[]).map(u => `
+        <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div><strong>${esc(u.Name)}</strong> <span class="pill" style="background:var(--mint);color:var(--teal);padding:2px 8px;font-size:11px;">${esc(u.Role)}</span><div style="font-size:12px;color:var(--muted);">ID: ${esc(u.UserId)} • User: ${esc(u.Username)} • Phone: ${esc(u.Phone)} • <strong style="color:${String(u.Status).toUpperCase()==='ACTIVE' ? 'var(--teal)' : '#DC2626'};">${esc(u.Status)}</strong></div></div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-soft" onclick="setUserStatus('${esc(u.UserId)}','${String(u.Status).toUpperCase()==='ACTIVE' ? 'SUSPENDED' : 'ACTIVE'}')">${String(u.Status).toUpperCase()==='ACTIVE' ? 'Suspend' : 'Activate'}</button>
+            <button class="btn-soft" onclick="delRec('deleteUser','userId','${esc(u.UserId)}')">Delete</button>
+          </div>
+        </div>
+      `).join("")}
+    `;
+  }
+
+  else if (activeSection === "geofence") {
+    c.innerHTML = `
+      <div class="card">
+        <h3 style="color:var(--maroon);margin-bottom:10px;">📍 Geofencing of Delivery Location</h3>
+        <div class="field"><label>Center Latitude (Singhiya Hanuman Mandir)</label><input id="gLat" value="${esc(d.settings.centerLat || '25.8412059')}" /></div>
+        <div class="field"><label>Center Longitude</label><input id="gLng" value="${esc(d.settings.centerLng || '86.1608272')}" /></div>
+        <div class="field"><label>Delivery Radius (KM) — Edit Anytime</label><input id="gRad" type="number" step="0.5" value="${esc(d.settings.radiusKm || '6')}" /></div>
+        <button class="btn-teal" onclick="saveGeoForm()">Save Geofence Radius</button>
+      </div>
+    `;
+  }
+
+  else if (activeSection === "promos") {
+    c.innerHTML = `
+      <div class="card">
+        <h3 style="color:var(--maroon);margin-bottom:10px;">🏷️ Manage Promo Codes</h3>
+        <div class="grid-2">
+          <div class="field"><label>Code</label><input id="prCode" placeholder="e.g. MITHILA50" /></div>
+          <div class="field"><label>Type</label><select id="prType"><option value="FLAT">Flat ₹</option><option value="PERCENT">Percent %</option></select></div>
+          <div class="field"><label>Value</label><input id="prVal" type="number" value="20" /></div>
+          <div class="field"><label>Min Cart (₹)</label><input id="prMin" type="number" value="199" /></div>
+        </div>
+        <button class="btn-maroon" onclick="savePromoForm()">Save Promo Code</button>
+      </div>
+      ${(d.promos||[]).map(p => `
+        <div class="card" style="display:flex;justify-content:space-between;align-items:center;">
+          <div><strong>${esc(p.Code)}</strong> (${esc(p.Type)} ${Number(p.Value)} | Min ₹${Number(p.MinCart)})</div>
+          <button class="btn-soft" onclick="delRec('deletePromo','code','${esc(p.Code)}')">Delete</button>
+        </div>
+      `).join("")}
+    `;
+  }
+
+  else if (activeSection === "menu") {
+    c.innerHTML = `
+      <div class="card">
+        <h3 style="color:var(--maroon);margin-bottom:10px;">📋 Add Live Product (Auto-Approves Immediately)</h3>
+        <div class="grid-2">
+          <div class="field"><label>Shop</label><select id="pShop">${(d.shops||[]).map(s=>`<option value="${esc(s.ShopId)}">${esc(s.Name)}</option>`).join("")}</select></div>
+          <div class="field"><label>Category</label><select id="pCat">${(d.categories||[]).map(x=>`<option value="${esc(x.CategoryId)}">${esc(x.NameEn)}</option>`).join("")}</select></div>
+          <div class="field"><label>Product Name</label><input id="pName" /></div>
+          <div class="field"><label>Cost Price (CP ₹) *</label><input id="pCp" type="number" /></div>
+          <div class="field"><label>Customer Selling Price (₹) *</label><input id="pSp" type="number" /></div>
+          <div class="field"><label>Image URL</label><input id="pImg" placeholder="https://..." /></div>
+        </div>
+        <button class="btn-maroon" onclick="saveMgrProduct()">Publish Product Now</button>
+      </div>
+      ${(d.products||[]).map(p => `
+        <div class="card" style="display:flex;justify-content:space-between;align-items:center;">
+          <div><strong>${esc(p.Name)}</strong><div style="font-size:12px;color:var(--muted);">CP: ₹${Number(p.CostPrice)} | Selling: ₹${Number(p.SellingPrice)} | Shop: ${esc(p.ShopId)}</div></div>
+          <button class="btn-soft" onclick="delRec('deleteProduct','productId','${esc(p.ProductId)}')">Delete</button>
+        </div>
+      `).join("")}
+    `;
+  }
+
+  else if (activeSection === "requests") {
+    const pending = (d.productRequests || []).filter(r => r.Status === "PENDING");
+    c.innerHTML = `<h3 style="color:var(--maroon);margin-bottom:10px;">✅ Seller Product Approval Requests</h3>` +
+      (pending.length ? pending.map(r => `
+        <div class="card">
+          <strong>${esc(r.Name)}</strong> (Shop: ${esc(r.ShopId)})<br>
+          <span style="font-size:13px;color:var(--muted);">Seller Cost Price (CP): <strong>₹${Number(r.CostPrice)}</strong></span>
+          <div style="display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap;">
+            <input id="appSp_${esc(r.RequestId)}" type="number" value="${Math.round(Number(r.CostPrice)*1.25)}" placeholder="Set Selling Price" style="width:150px;padding:8px 12px;border-radius:9999px;border:1.5px solid #E5E7EB;" />
+            <button class="btn-teal" onclick="reviewReq('${esc(r.RequestId)}','APPROVE')">Approve & Go Live</button>
+            <button class="btn-soft" onclick="reviewReq('${esc(r.RequestId)}','REJECT')">Reject</button>
+          </div>
+        </div>
+      `).join("") : `<div class="card">No pending seller product requests.</div>`);
+  }
+
+  else if (activeSection === "category") {
+    c.innerHTML = `
+      <div class="card">
+        <h3 style="color:var(--maroon);margin-bottom:10px;">🗂️ Add Category</h3>
+        <div class="grid-2">
+          <div class="field"><label>Name (English)</label><input id="cEn" /></div>
+          <div class="field"><label>Name (Hindi)</label><input id="cHi" /></div>
+          <div class="field"><label>Image URL</label><input id="cImg" /></div>
+        </div>
+        <button class="btn-maroon" onclick="saveCatForm()">Add Category</button>
+      </div>
+      ${(d.categories||[]).map(x => `<div class="card" style="display:flex;justify-content:space-between;"><strong>${esc(x.NameEn)} / ${esc(x.NameHi)}</strong><button class="btn-soft" onclick="delRec('deleteCategory','categoryId','${esc(x.CategoryId)}')">Delete</button></div>`).join("")}
+    `;
+  }
+
+  else if (activeSection === "finance") {
+    const rev = (d.orders||[]).reduce((s,o)=>s+Number(o.GrandTotal||0), 0);
+    const balances = d.balances || [];
+    const payouts = d.payouts || [];
+    c.innerHTML = `
+      <div class="grid-2" style="margin-bottom:14px;">
+        <div class="stat-box"><div style="font-size:12px;color:var(--muted);">Total Order Volume</div><div class="stat-val">₹${rev}</div></div>
+        <div class="stat-box"><div style="font-size:12px;color:var(--muted);">Open Return/Complaints</div><div class="stat-val">${(d.refundsReturns||[]).filter(r=>r.Status==='OPEN').length}</div></div>
+      </div>
+
+      <div class="card">
+        <h3 style="color:var(--maroon);margin-bottom:10px;">💸 Partner Balances & Settle Payout</h3>
+        ${balances.length ? balances.map(b => `
+          <div class="bal-row">
+            <div>
+              <strong>${esc(b.name)}</strong> <span class="pill" style="background:var(--mint);color:var(--teal);padding:2px 8px;font-size:11px;">${esc(b.role)} ${b.shopId ? '• ' + esc(b.shopId) : ''}</span>
+              <div style="font-size:12px;color:var(--muted);margin-top:3px;">
+                Earned: ₹${Number(b.earned)} ${b.deductions ? `• Deducted: −₹${Number(b.deductions)}` : ''} • Paid: ₹${Number(b.paid)} • <strong style="color:var(--maroon);">Pending: ₹${Number(b.pending)}</strong>
+              </div>
+            </div>
+            ${Number(b.pending) > 0 ? `
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                <input id="payAmt_${esc(b.userId)}" type="number" step="1" max="${Number(b.pending)}" value="${Number(b.pending)}" style="width:95px;padding:7px 10px;border-radius:9999px;border:1.5px solid #E5E7EB;font-size:13px;" />
+                <input id="payNote_${esc(b.userId)}" type="text" placeholder="UPI / Cash note" style="width:130px;padding:7px 10px;border-radius:9999px;border:1.5px solid #E5E7EB;font-size:13px;" />
+                <button class="btn-teal" onclick="settlePayoutForm('${esc(b.userId)}')">Settle</button>
+              </div>
+            ` : `<span style="font-size:12px;color:var(--teal);font-weight:700;">✅ Settled</span>`}
+          </div>
+        `).join("") : `<p style="font-size:13px;color:var(--muted);">No Rider or Seller accounts created yet.</p>`}
+      </div>
+
+      <div class="card">
+        <h3 style="color:var(--maroon);margin-bottom:10px;">↩️ Record Refund / Return (Auto-Deducts Seller CP)</h3>
+        <div class="grid-2">
+          <div class="field"><label>Order ID</label><input id="rfOrd" placeholder="e.g. PM123456" /></div>
+          <div class="field"><label>Shop ID</label><select id="rfShop">${(d.shops||[]).map(s=>`<option value="${esc(s.ShopId)}">${esc(s.Name)} (${esc(s.ShopId)})</option>`).join("")}</select></div>
+          <div class="field"><label>Customer Refund (₹)</label><input id="rfCust" type="number" value="0" /></div>
+          <div class="field"><label>Seller CP Deduction (₹)</label><input id="rfCp" type="number" value="0" /></div>
+        </div>
+        <div class="field"><label>Reason</label><input id="rfReason" placeholder="Damaged / Returned item" /></div>
+        <button class="btn-maroon" onclick="logRefundForm()">Save & Deduct Seller CP</button>
+      </div>
+
+      ${(d.refundsReturns||[]).map(r => `<div class="card"><strong>${esc(r.TicketId)}</strong> (${esc(r.OrderId)} • Shop: ${esc(r.ShopId)}) • ${esc(r.Type)}: ${esc(r.Reason)}<br><small>Customer Refund: ₹${Number(r.CustomerRefundAmt||0)} • Seller CP Deducted: ₹${Number(r.SellerCpDeduction||0)} • Status: <strong>${esc(r.Status)}</strong></small></div>`).join("")}
+
+      ${payouts.length ? `
+        <div class="card">
+          <h4 style="color:var(--maroon);margin-bottom:8px;">🧾 Recent Payout Settlements</h4>
+          ${payouts.slice(0, 15).map(p => `<div style="font-size:12px;padding:5px 0;border-bottom:1px solid #F3F4F6;"><strong>${esc(p.PayoutId)}</strong> • ${esc(p.UserId)} (${esc(p.Role)}) • <strong>₹${Number(p.Amount)}</strong> — ${esc(p.Note)}</div>`).join("")}
+        </div>
+      ` : ''}
+    `;
+  }
+
+  else if (activeSection.startsWith("chat_")) {
+    const ch = activeSection.split("_")[1].toUpperCase();
+    const list = (d.chats||[]).filter(x => x.Channel === ch);
+    const rooms = [...new Set(list.map(m => String(m.RoomId)))];
+    const quickOpts = ch === "CUSTOMER"
+      ? rooms.map(r => `<option value="${esc(r)}">${esc(r)}</option>`).join("")
+      : (d.users || []).filter(u => u.Role === ch).map(u => `<option value="${esc(u.UserId)}">${esc(u.Name)} (${esc(u.UserId)})</option>`).join("");
+
+    c.innerHTML = `
+      <div class="card">
+        <h3 style="color:var(--maroon);margin-bottom:10px;">💬 ${ch} Chat</h3>
+        <div class="chat-box" id="mgrChatBox">${list.length ? list.map(m => `<div class="msg ${m.SenderRole==='MANAGER'?'me':'other'}"><strong>${esc(m.SenderName)} [${esc(m.RoomId)}]:</strong> ${esc(m.Message)}</div>`).join("") : '<div class="msg other">No messages in this channel yet.</div>'}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <select onchange="if(this.value)document.getElementById('mgrRoom').value=this.value" style="padding:10px;border-radius:9999px;border:1.5px solid #E5E7EB;max-width:170px;">
+            <option value="">Active threads...</option>
+            ${quickOpts}
+          </select>
+          <input id="mgrRoom" placeholder="${ch==='CUSTOMER'?'C-XXXXXX / Phone / OrderId':'UserId or Username'}" style="width:175px;padding:10px;border-radius:9999px;border:1.5px solid #E5E7EB;" />
+          <input id="mgrMsg" placeholder="Reply..." style="flex:1;min-width:140px;padding:10px;border-radius:9999px;border:1.5px solid #E5E7EB;" onkeydown="if(event.key==='Enter')sendMgrChat('${ch}')" />
+          <button class="btn-maroon" onclick="sendMgrChat('${ch}')">Send</button>
+        </div>
+      </div>
+    `;
+    const box = document.getElementById("mgrChatBox");
+    if (box) box.scrollTop = box.scrollHeight;
+  }
+
+  else if (activeSection === "notification") {
+    const s = d.settings || {};
+    c.innerHTML = `
+      <div class="card">
+        <h3 style="color:var(--maroon);margin-bottom:12px;">🔔 Privacy, COD & Mithila AI Settings</h3>
+        <div class="field"><label>Show Customer & Rider Phone Numbers to Each Other?</label>
+          <select id="setPhone"><option value="false" ${s.showPhoneNumbers!=='true'?'selected':''}>Hidden (Show Support 92880 84586)</option><option value="true" ${s.showPhoneNumbers==='true'?'selected':''}>Visible</option></select>
+        </div>
+        <div class="field"><label>Cash on Delivery (COD)</label>
+          <select id="setCod"><option value="true" ${s.codEnabled!=='false'?'selected':''}>Enabled</option><option value="false" ${s.codEnabled==='false'?'selected':''}>Disabled</option></select>
+        </div>
+        <button class="btn-teal" onclick="saveNotifSettings()">Save Settings</button>
+      </div>
+      <div class="card">
+        <h3 style="color:var(--maroon);margin-bottom:8px;">✨ Free Google Gemini API Key (Mithila AI)</h3>
+        <p style="font-size:12px;color:var(--muted);margin-bottom:8px;">Status: ${s.hasGeminiKey ? '✅ Configured' : '⚠️ Not Set Yet'}</p>
+        <div style="display:flex;gap:8px;">
+          <input id="gemKey" type="password" placeholder="Paste AIza... Gemini API key" style="flex:1;padding:10px;border-radius:9999px;border:1.5px solid #E5E7EB;" />
+          <button class="btn-maroon" onclick="saveGemKey()">Save Key</button>
+        </div>
+      </div>
+    `;
+  }
+}
+
+function renderSeller(c) {
+  const d = portalData;
+  if (activeSection === "menu") {
+    c.innerHTML = `<h3 style="color:var(--maroon);margin-bottom:10px;">📋 My Live Menu & Confirmed Orders (CP Only)</h3>` +
+      (d.orders||[]).slice(0,10).map(o => `
+        <div class="card">
+          <strong>${esc(o.orderId)}</strong> • <span style="color:var(--teal);">${esc(o.status)}</span><br>
+          <div style="font-size:13px;margin:4px 0;">${(o.items||[]).map(i=>`${esc(i.name)} ×${i.qty} (CP ₹${Number(i.lineCp)})`).join(", ")}</div>
+          <strong style="color:var(--maroon);">Your Order CP: ₹${Number(o.totalSellerCp)}</strong>
+        </div>
+      `).join("") +
+      `<h4 style="margin:12px 0 8px;color:var(--teal);">Live Shop Products</h4>` +
+      (d.products||[]).map(p => `<div class="card"><strong>${esc(p.Name)}</strong> • Your CP: <strong>₹${Number(p.CostPrice)}</strong></div>`).join("");
+  }
+  else if (activeSection === "finance") {
+    const f = d.finance || {};
+    c.innerHTML = `
+      <div class="grid-2" style="margin-bottom:14px;">
+        <div class="stat-box"><div style="font-size:12px;">Delivered CP Sales</div><div class="stat-val">₹${Number(f.grossCp||0)}</div></div>
+        <div class="stat-box"><div style="font-size:12px;">In-Transit CP</div><div class="stat-val" style="color:var(--muted);">₹${Number(f.pendingCp||0)}</div></div>
+        <div class="stat-box"><div style="font-size:12px;">Refund / Return Deductions</div><div class="stat-val" style="color:#DC2626;">−₹${Number(f.totalDeductionCp||0)}</div></div>
+        <div class="stat-box"><div style="font-size:12px;">Already Paid</div><div class="stat-val">₹${Number(f.totalPaid||0)}</div></div>
+        <div class="stat-box"><div style="font-size:12px;">Net Payable Balance</div><div class="stat-val" style="color:var(--teal);">₹${Number(f.netPayableCp||0)}</div></div>
+      </div>
+      <div class="card"><h4 style="color:var(--maroon);margin-bottom:8px;">Refund / Return Deductions</h4>
+        ${(f.deductions||[]).map(x => `<div style="font-size:13px;padding:6px 0;border-bottom:1px solid #F3F4F6;">${esc(x.orderId)}: −₹${Number(x.cpDeducted)} (${esc(x.reason)})</div>`).join("") || '<p style="font-size:13px;color:var(--muted);">No deductions.</p>'}
+      </div>
+      <div class="card"><h4 style="color:var(--maroon);margin-bottom:8px;">Payout History</h4>
+        ${(f.payouts||[]).map(p => `<div style="font-size:13px;padding:6px 0;border-bottom:1px solid #F3F4F6;"><strong>₹${Number(p.Amount)}</strong> • ${esc(p.Note)}</div>`).join("") || '<p style="font-size:13px;color:var(--muted);">No payouts recorded yet.</p>'}
+      </div>
+    `;
+  }
+  else if (activeSection === "add_prod") {
+    c.innerHTML = `
+      <div class="card">
+        <h3 style="color:var(--maroon);margin-bottom:10px;">➕ Submit New Product (Requires Manager Approval)</h3>
+        <div class="field"><label>Category</label><select id="spCat">${(d.categories||[]).map(x=>`<option value="${esc(x.CategoryId)}">${esc(x.NameEn)}</option>`).join("")}</select></div>
+        <div class="field"><label>Product Name *</label><input id="spName" /></div>
+        <div class="field"><label>Your Cost Price (CP ₹) *</label><input id="spCp" type="number" /></div>
+        <div class="field"><label>Description</label><textarea id="spDesc" rows="2"></textarea></div>
+        <div class="field"><label>Image URL</label><input id="spImg" placeholder="https://..." /></div>
+        <button class="btn-maroon" style="width:100%;" onclick="submitSellerProd()">Submit for Manager Approval</button>
+      </div>
+    `;
+  }
+  else if (activeSection === "chat") renderPartnerChat(c, "SELLER");
+  else c.innerHTML = `<div class="card"><h3 style="color:var(--maroon);">📞 Seller Help Desk</h3><p style="margin-top:8px;">Phone: <strong>92880 84586</strong><br>Email: <strong>help@pranammithila.store</strong></p></div>`;
+}
+
+function renderRider(c) {
+  const d = portalData;
+  if (activeSection === "home") {
+    const active = (d.orders||[]).filter(o => o.status !== "DELIVERED" && o.status !== "CANCELLED");
+    c.innerHTML = `
+      <div class="card" style="display:flex;justify-content:space-between;align-items:center;">
+        <div><strong>Duty Status</strong><div style="font-size:12px;color:var(--muted);">Toggle On Duty to receive deliveries</div></div>
+        <button class="duty-pill ${d.onDuty?'duty-on':'duty-off'}" onclick="toggleDuty(${!d.onDuty})">${d.onDuty ? '🟢 ON DUTY' : '⚪ OFF DUTY'}</button>
+      </div>
+      ${active.length ? active.map(o => `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="color:var(--maroon);">${esc(o.orderId)}</strong>
+            <span class="pill" style="background:var(--mint);color:var(--teal);padding:4px 12px;font-weight:800;">Order Payout: ₹${Number(o.riderPayout)}</span>
+          </div>
+          <div style="font-size:13px;margin:8px 0;">
+            🏪 Pickup: <strong>${esc((o.pickupShops||[]).join(", "))}</strong> (${Number(o.itemCount)} items)<br>
+            📍 Drop: ${esc(o.customerName)} — ${esc(o.customerAddress)}<br>
+            📞 Contact: <a href="tel:${esc(o.contactPhone)}" style="color:var(--teal);font-weight:700;">${esc(o.contactPhone)}</a> ${o.phoneMasked ? '(Support)' : ''}<br>
+            ${o.collectCodAmount > 0 ? `<strong style="color:#DC2626;">💵 Collect COD: ₹${Number(o.collectCodAmount)}</strong>` : '<strong style="color:var(--teal);">✅ Paid Online</strong>'}
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a target="_blank" href="https://www.google.com/maps/dir/?api=1&destination=${Number(o.customerLat)},${Number(o.customerLng)}" class="btn-soft" style="text-decoration:none;">🗺️ Navigate</a>
+            ${o.status !== "OUT_FOR_DELIVERY" ? `<button class="btn-teal" onclick="riderStatus('${esc(o.orderId)}','OUT_FOR_DELIVERY')">🛵 Start Delivery</button>` : `
+              <input id="otp_${esc(o.orderId)}" type="tel" maxlength="4" placeholder="4-digit OTP" style="width:120px;padding:8px 12px;border-radius:9999px;border:1.5px solid #E5E7EB;" />
+              <button class="btn-maroon" onclick="riderDeliver('${esc(o.orderId)}')">✅ Complete Delivery</button>
+            `}
+          </div>
+        </div>
+      `).join("") : `<div class="card" style="text-align:center;color:var(--muted);">No active deliveries right now.</div>`}
+    `;
+  }
+  else if (activeSection === "earning") {
+    const e = d.earnings || {};
+    c.innerHTML = `
+      <div class="grid-2" style="margin-bottom:14px;">
+        <div class="stat-box"><div style="font-size:12px;">Total Earnings</div><div class="stat-val">₹${Number(e.totalEarned||0)}</div></div>
+        <div class="stat-box"><div style="font-size:12px;">Already Paid</div><div class="stat-val">₹${Number(e.totalPaid||0)}</div></div>
+        <div class="stat-box"><div style="font-size:12px;">Pending Payout</div><div class="stat-val" style="color:var(--teal);">₹${Number(e.pendingBalance||0)}</div></div>
+      </div>
+      <div class="card"><h4 style="color:var(--maroon);margin-bottom:8px;">Payout History</h4>
+        ${(e.payouts||[]).map(p => `<div style="font-size:13px;padding:6px 0;border-bottom:1px solid #F3F4F6;"><strong>₹${Number(p.Amount)}</strong> • ${esc(p.Note)}</div>`).join("") || '<p style="font-size:13px;color:var(--muted);">No payouts recorded yet.</p>'}
+      </div>
+    `;
+  }
+  else if (activeSection === "history") {
+    const done = (d.orders||[]).filter(o => o.status === "DELIVERED");
+    c.innerHTML = `<h3 style="color:var(--maroon);margin-bottom:10px;">📜 Completed Deliveries</h3>` +
+      (done.map(o => `<div class="card" style="display:flex;justify-content:space-between;"><strong>${esc(o.orderId)}</strong><strong style="color:var(--teal);">Order Payout: ₹${Number(o.riderPayout)}</strong></div>`).join("") || `<div class="card">No completed orders yet.</div>`);
+  }
+  else if (activeSection === "chat") renderPartnerChat(c, "RIDER");
+  else c.innerHTML = `<div class="card"><h3 style="color:var(--maroon);">📞 Rider Help Desk</h3><p style="margin-top:8px;">Phone: <strong>92880 84586</strong><br>Email: <strong>help@pranammithila.store</strong></p></div>`;
+}
+
+function renderPartnerChat(c, ch) {
+  c.innerHTML = `
+    <div class="card">
+      <h3 style="color:var(--maroon);margin-bottom:10px;">💬 Support Chat with Manager</h3>
+      <div class="chat-box" id="pChatBox">${(portalData.chats||[]).map(m => `<div class="msg ${m.SenderRole===ch?'me':'other'}">${esc(m.Message)}</div>`).join("")}</div>
+      <div style="display:flex;gap:8px;">
+        <input id="pChatMsg" placeholder="Type message..." style="flex:1;padding:10px;border-radius:9999px;border:1.5px solid #E5E7EB;" onkeydown="if(event.key==='Enter')sendPartnerChat('${ch}')" />
+        <button class="btn-maroon" onclick="sendPartnerChat('${ch}')">Send</button>
+      </div>
+    </div>
+  `;
+  const box = document.getElementById("pChatBox");
+  if (box) box.scrollTop = box.scrollHeight;
+}
+
+async function mgrConfirm(orderId) { const r = await api({ action: "managerConfirmOrder", orderId }); if (!r.ok) alert(r.error || "Failed"); refreshPortal(false, true); }
+async function mgrAssign(orderId) {
+  const riderId = document.getElementById("rdr_" + orderId).value;
+  if (!riderId) return alert("Select a rider first.");
+  await api({ action: "assignRider", orderId, riderId }); refreshPortal(false, true);
+}
+async function saveShopForm() {
+  await api({ action: "saveShop", name: document.getElementById("shName").value, bestSellerTitle: document.getElementById("shBest").value, bannerImageUrl: document.getElementById("shBanner").value, prepMins: document.getElementById("shPrep").value });
+  refreshPortal(false, true);
+}
+async function createUserForm() {
+  await api({ action: "createUser", role: document.getElementById("uRole").value, name: document.getElementById("uName").value, username: document.getElementById("uUser").value, password: document.getElementById("uPass").value, phone: document.getElementById("uPhone").value, shopId: document.getElementById("uShop").value });
+  refreshPortal(false, true);
+}
+async function saveGeoForm() {
+  const r = await api({ action: "saveSettings", settings: { centerLat: document.getElementById("gLat").value, centerLng: document.getElementById("gLng").value, radiusKm: document.getElementById("gRad").value } });
+  if (r.ok) alert("✅ Geofence updated!");
+  refreshPortal(false, true);
+}
+async function savePromoForm() {
+  await api({ action: "savePromo", code: document.getElementById("prCode").value, type: document.getElementById("prType").value, value: document.getElementById("prVal").value, minCart: document.getElementById("prMin").value, active: true });
+  refreshPortal(false, true);
+}
+async function saveMgrProduct() {
+  await api({ action: "saveProduct", shopId: document.getElementById("pShop").value, categoryId: document.getElementById("pCat").value, name: document.getElementById("pName").value, costPrice: document.getElementById("pCp").value, sellingPrice: document.getElementById("pSp").value, imageUrl: document.getElementById("pImg").value, isTrending: true });
+  refreshPortal(false, true);
+}
+async function reviewReq(requestId, decision) {
+  const sp = document.getElementById("appSp_" + requestId).value;
+  await api({ action: "reviewProductRequest", requestId, decision, sellingPrice: sp, isTrending: true });
+  refreshPortal(false, true);
+}
+async function saveCatForm() {
+  await api({ action: "saveCategory", nameEn: document.getElementById("cEn").value, nameHi: document.getElementById("cHi").value, imageUrl: document.getElementById("cImg").value });
+  refreshPortal(false, true);
+}
+async function settlePayoutForm(userId) {
+  const amount = document.getElementById("payAmt_" + userId).value;
+  const note = document.getElementById("payNote_" + userId).value.trim();
+  const res = await api({ action: "settlePayout", userId, amount, note });
+  if (!res.ok) return alert(res.error || "Failed to settle payout.");
+  alert(`✅ Payout settled! ID: ${res.payoutId}`);
+  refreshPortal(false, true);
+}
+async function logRefundForm() {
+  const r = await api({ action: "logRefundReturn", orderId: document.getElementById("rfOrd").value, shopId: document.getElementById("rfShop").value, customerRefundAmt: document.getElementById("rfCust").value, sellerCpDeduction: document.getElementById("rfCp").value, reason: document.getElementById("rfReason").value });
+  if (r.ok) alert("✅ Refund recorded & deducted from Seller CP.");
+  refreshPortal(false, true);
+}
+async function saveNotifSettings() {
+  const r = await api({ action: "saveSettings", settings: { showPhoneNumbers: document.getElementById("setPhone").value, codEnabled: document.getElementById("setCod").value } });
+  if (r.ok) alert("✅ Settings saved!");
+  refreshPortal(false, true);
+}
+async function saveGemKey() {
+  const res = await api({ action: "saveGeminiKey", apiKey: document.getElementById("gemKey").value });
+  if (res.ok) alert("✅ Free Gemini API Key saved for Mithila AI!");
+  refreshPortal(false, true);
+}
+async function submitSellerProd() {
+  const r = await api({ action: "submitProductRequest", categoryId: document.getElementById("spCat").value, name: document.getElementById("spName").value, costPrice: document.getElementById("spCp").value, description: document.getElementById("spDesc").value, imageUrl: document.getElementById("spImg").value });
+  if (r.ok) alert("✅ Submitted to Manager for authentication!");
+  refreshPortal(false, true);
+}
+async function setUserStatus(userId, status) {
+  const res = await api({ action: "setUserStatus", userId, status });
+  if (!res.ok) return alert(res.error || "Failed");
+  refreshPortal(false, true);
+}
+async function toggleDuty(onDuty) { await api({ action: "toggleRiderDuty", onDuty }); refreshPortal(false, true); }
+async function riderStatus(orderId, status) { const r = await api({ action: "updateOrderStatus", orderId, status }); if (!r.ok) alert(r.error || "Failed"); refreshPortal(false, true); }
+async function riderDeliver(orderId) {
+  const otp = document.getElementById("otp_" + orderId).value.trim();
+  const res = await api({ action: "updateOrderStatus", orderId, status: "DELIVERED", otp });
+  if (!res.ok) return alert(res.error);
+  alert("🎉 Order Delivered!"); refreshPortal(false, true);
+}
+async function sendMgrChat(ch) {
+  const roomId = document.getElementById("mgrRoom").value.trim();
+  const message = document.getElementById("mgrMsg").value.trim();
+  if (!message) return;
+  const r = await api({ action: "sendChat", channel: ch, roomId, message });
+  if (r.ok) {
+    document.getElementById("mgrMsg").value = "";
+    refreshPortal(false, true);
+  }
+}
+async function sendPartnerChat(ch) {
+  const message = document.getElementById("pChatMsg").value.trim();
+  if (!message) return;
+  const r = await api({ action: "sendChat", channel: ch, message });
+  if (r.ok) {
+    document.getElementById("pChatMsg").value = "";
+    refreshPortal(false, true);
+  }
+}
+async function delRec(action, key, val) {
+  if (!confirm("Delete this item?")) return;
+  const p = { action }; p[key] = val;
+  await api(p); refreshPortal(false, true);
+}
+async function askAi() {
+  const inp = document.getElementById("aiInput");
+  const prompt = inp.value.trim();
+  if (!prompt) return;
+  inp.value = "";
+  const box = document.getElementById("aiChatBox");
+  box.innerHTML += `<div class="msg me">${esc(prompt)}</div><div class="msg other" id="aiWait">Thinking...</div>`;
+  box.scrollTop = box.scrollHeight;
+  const res = await api({ action: "askMithilaAi", role: currentUser ? currentUser.role : "SELLER", prompt });
+  document.getElementById("aiWait")?.remove();
+  box.innerHTML += `<div class="msg other">${esc(res.reply || "Configure Gemini API key in Manager → Notification & Settings.")}</div>`;
+  box.scrollTop = box.scrollHeight;
+}
+function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
+</script>
+</body>
+</html>
