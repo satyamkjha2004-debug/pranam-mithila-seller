@@ -888,5 +888,137 @@ async function askAi() {
 }
 function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
 </script>
+  <!-- ==================== MANAGE COD & MINIMUM CART MENU (ADD-ON) ==================== -->
+<script>
+(function () {
+  // 1. Add "Manage COD & Min Cart" into the Manager hamburger menu
+  const _origBuildDrawer = buildDrawer;
+  buildDrawer = function () {
+    _origBuildDrawer();
+    if (currentUser && currentUser.role === "MANAGER") {
+      const menu = document.getElementById("drawerMenuItems");
+      if (menu && !document.getElementById("nav_cod_mincart")) {
+        const btn = document.createElement("button");
+        btn.className = "nav-btn";
+        btn.id = "nav_cod_mincart";
+        btn.textContent = "💵 Manage COD & Min Cart";
+        btn.onclick = function () {
+          activeSection = "cod_mincart";
+          toggleDrawer(false);
+          renderSection();
+        };
+        const notifBtn = document.getElementById("nav_notification");
+        if (notifBtn) menu.insertBefore(btn, notifBtn);
+        else menu.appendChild(btn);
+      }
+    }
+  };
+
+  // 2. Render the "Manage COD & Min Cart" screen when selected
+  const _origRenderManager = renderManager;
+  renderManager = function (c) {
+    if (activeSection === "cod_mincart") {
+      // Avoid wiping typed numbers during background auto-refresh
+      if (
+        c.querySelector("#cmCard") &&
+        document.activeElement &&
+        c.contains(document.activeElement) &&
+        (document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "SELECT")
+      ) {
+        return;
+      }
+
+      const s = (portalData && portalData.settings) || {};
+      const codOn = s.codEnabled !== "false";
+      const singleMin = (s.minCartSingleStore !== undefined && s.minCartSingleStore !== "") ? s.minCartSingleStore : "180";
+      const multiTotalMin = (s.minCartMultiStore !== undefined && s.minCartMultiStore !== "") ? s.minCartMultiStore : "299";
+      const multiPerShopMin = (s.minPerStoreMulti !== undefined && s.minPerStoreMulti !== "") ? s.minPerStoreMulti : "110";
+      const freeDelMin = (s.freeDeliveryMin !== undefined && s.freeDeliveryMin !== "") ? s.freeDeliveryMin : "199";
+
+      c.innerHTML = `
+        <div class="grid-2" style="margin-bottom:14px;">
+          <div class="stat-box">
+            <div style="font-size:12px;color:var(--muted);">Cash on Delivery (COD)</div>
+            <div class="stat-val" style="color:${codOn ? "var(--teal)" : "#DC2626"};">${codOn ? "🟢 ENABLED" : "🔴 DISABLED"}</div>
+          </div>
+          <div class="stat-box">
+            <div style="font-size:12px;color:var(--muted);">Current Cart Minimums</div>
+            <div class="stat-val" style="font-size:16px;">1 Store: ₹${esc(singleMin)} • 2+ Stores: ₹${esc(multiTotalMin)} (₹${esc(multiPerShopMin)}/store)</div>
+          </div>
+        </div>
+
+        <div class="card" id="cmCard">
+          <h3 style="color:var(--maroon);margin-bottom:12px;">💵 Manage COD & Minimum Cart Value</h3>
+
+          <div class="field">
+            <label>Cash on Delivery (COD)</label>
+            <select id="cmCod">
+              <option value="true" ${codOn ? "selected" : ""}>Enabled (Allow COD orders)</option>
+              <option value="false" ${!codOn ? "selected" : ""}>Disabled (Online Payment Only)</option>
+            </select>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label>Single-Store Minimum Cart (₹) — set 0 for no limit</label>
+              <input id="cmSingleMin" type="number" min="0" max="10000" value="${esc(singleMin)}" />
+            </div>
+            <div class="field">
+              <label>Free Delivery Minimum (₹)</label>
+              <input id="cmFreeDel" type="number" min="0" max="10000" value="${esc(freeDelMin)}" />
+            </div>
+            <div class="field">
+              <label>Multi-Store Total Minimum (₹) — 2+ stores</label>
+              <input id="cmMultiTotal" type="number" min="0" max="10000" value="${esc(multiTotalMin)}" />
+            </div>
+            <div class="field">
+              <label>Multi-Store Minimum Per Each Store (₹)</label>
+              <input id="cmMultiShop" type="number" min="0" max="10000" value="${esc(multiPerShopMin)}" />
+            </div>
+          </div>
+
+          <button class="btn-teal" style="width:100%;margin-top:6px;" onclick="saveCodMinCartSettings()">💾 Save COD & Minimum Cart Rules</button>
+        </div>
+      `;
+      return;
+    }
+    _origRenderManager(c);
+  };
+
+  // 3. Save handler
+  window.saveCodMinCartSettings = async function () {
+    const codEnabled = document.getElementById("cmCod").value;
+    const minCartSingleStore = Number(document.getElementById("cmSingleMin").value);
+    const minCartMultiStore = Number(document.getElementById("cmMultiTotal").value);
+    const minPerStoreMulti = Number(document.getElementById("cmMultiShop").value);
+    const freeDeliveryMin = Number(document.getElementById("cmFreeDel").value);
+
+    if (
+      !isFinite(minCartSingleStore) || minCartSingleStore < 0 ||
+      !isFinite(minCartMultiStore) || minCartMultiStore < 0 ||
+      !isFinite(minPerStoreMulti) || minPerStoreMulti < 0 ||
+      !isFinite(freeDeliveryMin) || freeDeliveryMin < 0
+    ) {
+      return alert("Please enter valid amounts (0 or greater).");
+    }
+
+    const r = await api({
+      action: "saveSettings",
+      settings: {
+        codEnabled: codEnabled,
+        minCartSingleStore: String(minCartSingleStore),
+        minCartMultiStore: String(minCartMultiStore),
+        minPerStoreMulti: String(minPerStoreMulti),
+        freeDeliveryMin: String(freeDeliveryMin)
+      }
+    });
+
+    if (r && r.ok) {
+      alert("✅ COD & Minimum Cart settings saved! Live on your store immediately.");
+      refreshPortal(false, true);
+    }
+  };
+})();
+</script>
 </body>
 </html>
