@@ -1022,3 +1022,324 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
 </script>
 </body>
 </html>
+<!-- ==================== PORTAL: WEBSITE ON/OFF + SHOP GPS + PRODUCT SEO (ADD-ON) ==================== -->
+<script>
+(function () {
+  let lastSec = "";
+
+  function isTypingIn(c) {
+    return (
+      document.activeElement &&
+      c.contains(document.activeElement) &&
+      (document.activeElement.tagName === "INPUT" ||
+       document.activeElement.tagName === "TEXTAREA" ||
+       document.activeElement.tagName === "SELECT")
+    );
+  }
+
+  // 1. Add "Website ON / OFF" into Manager hamburger menu
+  const _origBuildDrawerPower = buildDrawer;
+  buildDrawer = function () {
+    _origBuildDrawerPower();
+    if (currentUser && currentUser.role === "MANAGER") {
+      const menu = document.getElementById("drawerMenuItems");
+      if (menu && !document.getElementById("nav_site_power")) {
+        const btn = document.createElement("button");
+        btn.className = "nav-btn";
+        btn.id = "nav_site_power";
+        btn.textContent = "🔌 Website ON / OFF";
+        btn.onclick = function () {
+          activeSection = "site_power";
+          toggleDrawer(false);
+          renderSection();
+        };
+        const target = document.getElementById("nav_cod_mincart") || document.getElementById("nav_notification");
+        if (target) menu.insertBefore(btn, target);
+        else menu.appendChild(btn);
+      }
+    }
+  };
+
+  // Save Website ON/OFF status + Custom Closed Message
+  window.saveSitePower = async function (newOpenState) {
+    const msgEl = document.getElementById("siteClosedMsgInput");
+    const msg = msgEl ? msgEl.value.trim() : "";
+    const curOpen = !((portalData && portalData.settings && String(portalData.settings.siteOpen).toLowerCase()) === "false");
+    const targetOpen = (typeof newOpenState === "boolean") ? newOpenState : curOpen;
+
+    if (!targetOpen && msg.length < 3) {
+      return alert("Please enter a custom message to show customers while the website is turned OFF.");
+    }
+
+    const r = await api({
+      action: "saveSettings",
+      settings: {
+        siteOpen: String(targetOpen),
+        siteClosedMessage: msg || "Pranam Mithila is currently closed and not accepting orders right now. Please check back soon!"
+      }
+    });
+    if (r && r.ok) {
+      alert(targetOpen
+        ? "🟢 Website is now LIVE! Customers can place orders."
+        : "🔴 Website is now OFF! Customers will see your custom message and cannot order.");
+      refreshPortal(false, true);
+    }
+  };
+
+  window.fillShopGps = function () {
+    if (!navigator.geolocation) return alert("GPS not supported on this browser.");
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        const latEl = document.getElementById("shLat");
+        const lngEl = document.getElementById("shLng");
+        if (latEl) latEl.value = pos.coords.latitude.toFixed(6);
+        if (lngEl) lngEl.value = pos.coords.longitude.toFixed(6);
+      },
+      function () { alert("Could not get GPS. Allow location permission or paste coordinates from Google Maps."); }
+    );
+  };
+
+  window.editShopPin = function (shopId) {
+    const s = (portalData.shops || []).find(x => String(x.ShopId) === String(shopId));
+    if (!s) return;
+    document.getElementById("shEditId").value = s.ShopId || "";
+    document.getElementById("shName").value = s.Name || "";
+    document.getElementById("shBest").value = s.BestSellerTitle || "";
+    document.getElementById("shBanner").value = s.BannerImageUrl || "";
+    document.getElementById("shPrep").value = s.PrepMins || 12;
+    document.getElementById("shLat").value = s.Lat || "";
+    document.getElementById("shLng").value = s.Lng || "";
+    const btn = document.getElementById("shSaveBtn");
+    if (btn) btn.textContent = "💾 Update Shop & Location (" + s.ShopId + ")";
+    const rst = document.getElementById("shResetBtn");
+    if (rst) rst.classList.remove("hidden");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  window.resetShopEdit = function () {
+    ["shEditId", "shName", "shBest", "shBanner", "shLat", "shLng"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    });
+    const prep = document.getElementById("shPrep");
+    if (prep) prep.value = "12";
+    const btn = document.getElementById("shSaveBtn");
+    if (btn) btn.textContent = "Save Shop";
+    const rst = document.getElementById("shResetBtn");
+    if (rst) rst.classList.add("hidden");
+  };
+
+  const _origRenderManagerAll = renderManager;
+  renderManager = function (c) {
+    if (lastSec === activeSection && ["site_power", "shops", "menu"].indexOf(activeSection) !== -1 && isTypingIn(c)) return;
+    lastSec = activeSection;
+
+    // Website ON/OFF Screen
+    if (activeSection === "site_power") {
+      const s = (portalData && portalData.settings) || {};
+      const isOpen = String(s.siteOpen || "true").toLowerCase() !== "false";
+      const closedMsg = s.siteClosedMessage || "We are currently closed and not accepting orders right now. We will be back soon!";
+
+      c.innerHTML = `
+        <div class="card" style="border:2px solid ${isOpen ? "var(--teal)" : "#DC2626"};">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+            <div>
+              <h3 style="color:${isOpen ? "var(--teal)" : "#DC2626"};margin-bottom:4px;">
+                ${isOpen ? "🟢 Customer Website is OPEN" : "🔴 Customer Website is TURNED OFF"}
+              </h3>
+              <div style="font-size:12.5px;color:var(--muted);">
+                ${isOpen ? "Customers can browse and place orders normally." : "Ordering is completely blocked (COD & Online). Customers see your custom box below."}
+              </div>
+            </div>
+            <button class="duty-pill ${isOpen ? "duty-on" : ""}" style="${!isOpen ? "background:#DC2626;box-shadow:0 6px 18px rgba(220,38,38,0.35);" : ""}" onclick="saveSitePower(${!isOpen})">
+              ${isOpen ? "🟢 TURN OFF WEBSITE" : "🔴 TURN ON WEBSITE"}
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="color:var(--maroon);margin-bottom:8px;">📝 Custom Message (Shown While Website is OFF)</h3>
+          <p style="font-size:12px;color:var(--muted);margin-bottom:10px;">
+            Write the message customers will see in a popup box and banner while ordering is turned off.
+          </p>
+          <div class="field">
+            <label>Closed / Maintenance Message</label>
+            <textarea id="siteClosedMsgInput" rows="3" maxlength="350" placeholder="e.g. Namaste! Pranam Mithila is closed right now. Orders will resume tomorrow at 7:00 AM.">${esc(closedMsg)}</textarea>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn-maroon" style="flex:1;" onclick="saveSitePower(${isOpen})">💾 Save Message Only</button>
+            <button class="btn-teal" style="flex:1;${isOpen ? "background:#DC2626;" : ""}" onclick="saveSitePower(${!isOpen})">
+              ${isOpen ? "🔴 Save & Turn OFF Now" : "🟢 Save & Turn ON Now"}
+            </button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    _origRenderManagerAll(c);
+
+    // Manager -> Shops: Lat/Lng + GPS + Edit Pin
+    if (activeSection === "shops") {
+      const cards = c.querySelectorAll(".card");
+      if (cards.length) {
+        const formCard = cards[0];
+        const grid = formCard.querySelector(".grid-2");
+        if (grid && !document.getElementById("shLat")) {
+          grid.insertAdjacentHTML("beforeend", `
+            <input type="hidden" id="shEditId" value="" />
+            <div class="field"><label>Shop Latitude (For Nearest Store)</label><input id="shLat" type="number" step="any" placeholder="e.g. 25.841206" /></div>
+            <div class="field"><label>Shop Longitude (For Nearest Store)</label><input id="shLng" type="number" step="any" placeholder="e.g. 86.160827" /></div>
+          `);
+          const saveBtn = formCard.querySelector("button.btn-maroon");
+          if (saveBtn) {
+            saveBtn.id = "shSaveBtn";
+            saveBtn.insertAdjacentHTML("afterend", `
+              <button type="button" class="btn-teal" style="margin-left:8px;" onclick="fillShopGps()">📡 Use My GPS</button>
+              <button type="button" id="shResetBtn" class="btn-soft hidden" style="margin-left:8px;" onclick="resetShopEdit()">Cancel Edit</button>
+            `);
+          }
+        }
+        (portalData.shops || []).forEach(function (s, idx) {
+          const card = cards[idx + 1];
+          if (!card) return;
+          const infoDiv = card.querySelector("div > div");
+          if (infoDiv) {
+            const hasPin = s.Lat !== "" && s.Lat !== undefined && s.Lng !== "" && s.Lng !== undefined;
+            infoDiv.innerHTML += hasPin
+              ? `<br><span style="color:var(--teal);font-weight:700;">📍 Pin: ${esc(s.Lat)}, ${esc(s.Lng)}</span>`
+              : `<br><span style="color:#D97706;font-weight:700;">⚠️ Location pin not set yet</span>`;
+          }
+          const delBtn = card.querySelector("button.btn-soft");
+          if (delBtn) {
+            delBtn.insertAdjacentHTML("beforebegin",
+              `<button class="btn-soft" style="margin-right:6px;background:var(--mint);color:var(--teal);" onclick="editShopPin('${esc(s.ShopId)}')">📍 Edit / Pin</button>`
+            );
+          }
+        });
+      }
+    }
+
+    // Manager -> Menu: SEO fields
+    if (activeSection === "menu") {
+      const cards = c.querySelectorAll(".card");
+      if (cards.length && !document.getElementById("pSeoTitle")) {
+        const pubBtn = cards[0].querySelector("button.btn-maroon");
+        if (pubBtn) {
+          pubBtn.insertAdjacentHTML("beforebegin", `
+            <div style="background:var(--mint);border:1px solid rgba(13,148,136,0.25);border-radius:16px;padding:12px;margin:10px 0;">
+              <div style="font-size:12px;font-weight:800;color:var(--teal);margin-bottom:8px;">🔍 SEO & Meta Tags (Google Search & Meta/Instagram)</div>
+              <div class="grid-2">
+                <div class="field"><label>SEO Meta Title (Optional)</label><input id="pSeoTitle" placeholder="e.g. Fresh Malai Paneer in Singhiya — Vrinda Milk Farm" /></div>
+                <div class="field"><label>SEO Keywords / Tags (comma-separated)</label><input id="pSeoKeys" placeholder="paneer singhiya, fresh dairy, vrinda milk, mithila" /></div>
+              </div>
+              <div class="field" style="margin-bottom:0;"><label>SEO Meta Description (Optional)</label><input id="pSeoDesc" placeholder="Order farm-fresh soft malai paneer delivered in 15 mins in Singhiya." /></div>
+            </div>
+          `);
+        }
+        (portalData.products || []).forEach(function (p, idx) {
+          const card = cards[idx + 1];
+          if (!card || (!p.SeoTitle && !p.SeoKeywords)) return;
+          const infoDiv = card.querySelector("div > div");
+          if (infoDiv) {
+            infoDiv.innerHTML += `<br><span style="color:var(--teal);">🔍 SEO: ${esc(p.SeoTitle || p.SeoKeywords)}</span>`;
+          }
+        });
+      }
+    }
+
+    // Manager -> Product Requests: Show Seller's submitted SEO tags
+    if (activeSection === "requests") {
+      const pending = (portalData.productRequests || []).filter(r => r.Status === "PENDING");
+      const cards = c.querySelectorAll(".card");
+      pending.forEach(function (r, idx) {
+        if (!cards[idx] || (!r.SeoTitle && !r.SeoKeywords && !r.SeoDescription)) return;
+        cards[idx].insertAdjacentHTML("beforeend",
+          `<div style="font-size:11.5px;color:var(--teal);margin-top:8px;background:var(--mint);padding:6px 10px;border-radius:10px;">
+            🔍 <strong>SEO:</strong> ${esc(r.SeoTitle || "")} ${r.SeoKeywords ? "• Tags: " + esc(r.SeoKeywords) : ""} ${r.SeoDescription ? "• " + esc(r.SeoDescription) : ""}
+          </div>`
+        );
+      });
+    }
+  };
+
+  // Seller -> Add New Products: SEO fields
+  const _origRenderSellerAll = renderSeller;
+  renderSeller = function (c) {
+    if (lastSec === activeSection && activeSection === "add_prod" && isTypingIn(c)) return;
+    lastSec = activeSection;
+    _origRenderSellerAll(c);
+
+    if (activeSection === "add_prod" && !document.getElementById("spSeoTitle")) {
+      const btn = c.querySelector("button.btn-maroon");
+      if (btn) {
+        btn.insertAdjacentHTML("beforebegin", `
+          <div style="background:var(--mint);border:1px solid rgba(13,148,136,0.25);border-radius:16px;padding:12px;margin:10px 0;">
+            <div style="font-size:12px;font-weight:800;color:var(--teal);margin-bottom:8px;">🔍 SEO & Search Tags (Google & Meta — Optional)</div>
+            <div class="field"><label>SEO Title</label><input id="spSeoTitle" placeholder="e.g. Homemade Peri Peri Makhana 100g Singhiya" /></div>
+            <div class="field"><label>SEO Keywords / Tags (comma-separated)</label><input id="spSeoKeys" placeholder="makhana, roasted snacks, singhiya delivery" /></div>
+            <div class="field" style="margin-bottom:0;"><label>SEO Meta Description</label><input id="spSeoDesc" placeholder="Short description for Google & WhatsApp search" /></div>
+          </div>
+        `);
+      }
+    }
+  };
+
+  // Override Save Handlers
+  saveShopForm = async function () {
+    const r = await api({
+      action: "saveShop",
+      shopId: (document.getElementById("shEditId") && document.getElementById("shEditId").value) || "",
+      name: document.getElementById("shName").value,
+      bestSellerTitle: document.getElementById("shBest").value,
+      bannerImageUrl: document.getElementById("shBanner").value,
+      prepMins: document.getElementById("shPrep").value,
+      lat: (document.getElementById("shLat") && document.getElementById("shLat").value) || "",
+      lng: (document.getElementById("shLng") && document.getElementById("shLng").value) || ""
+    });
+    if (r && r.ok) {
+      resetShopEdit();
+      alert("✅ Shop & location saved!");
+      refreshPortal(false, true);
+    }
+  };
+
+  saveMgrProduct = async function () {
+    const r = await api({
+      action: "saveProduct",
+      shopId: document.getElementById("pShop").value,
+      categoryId: document.getElementById("pCat").value,
+      name: document.getElementById("pName").value,
+      costPrice: document.getElementById("pCp").value,
+      sellingPrice: document.getElementById("pSp").value,
+      imageUrl: document.getElementById("pImg").value,
+      seoTitle: (document.getElementById("pSeoTitle") && document.getElementById("pSeoTitle").value) || "",
+      seoDescription: (document.getElementById("pSeoDesc") && document.getElementById("pSeoDesc").value) || "",
+      seoKeywords: (document.getElementById("pSeoKeys") && document.getElementById("pSeoKeys").value) || "",
+      isTrending: true
+    });
+    if (r && r.ok) {
+      alert("✅ Product & SEO tags published!");
+      refreshPortal(false, true);
+    }
+  };
+
+  submitSellerProd = async function () {
+    const r = await api({
+      action: "submitProductRequest",
+      categoryId: document.getElementById("spCat").value,
+      name: document.getElementById("spName").value,
+      costPrice: document.getElementById("spCp").value,
+      description: document.getElementById("spDesc").value,
+      imageUrl: document.getElementById("spImg").value,
+      seoTitle: (document.getElementById("spSeoTitle") && document.getElementById("spSeoTitle").value) || "",
+      seoDescription: (document.getElementById("spSeoDesc") && document.getElementById("spSeoDesc").value) || "",
+      seoKeywords: (document.getElementById("spSeoKeys") && document.getElementById("spSeoKeys").value) || ""
+    });
+    if (r && r.ok) {
+      alert("✅ Submitted with SEO tags for Manager approval!");
+      refreshPortal(false, true);
+    }
+  };
+})();
+</script>
