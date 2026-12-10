@@ -1405,5 +1405,547 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
   };
 })();
 </script>
+<!-- ==================== CANCEL ORDER (OTP + REASONS) & MANAGER WHATSAPP SUITE (ADD-ON) ==================== -->
+<script>
+(function () {
+  const CANCEL_REASONS = [
+    "Can't find customer",
+    "Customer isn't picking the call",
+    "Wrong location",
+    "False order",
+    "Item short",
+    "Customer didn't like the product"
+  ];
+
+  function parseJsonSafe(s, def) {
+    try {
+      const v = typeof s === "string" ? JSON.parse(s || "") : s;
+      return v === null || v === undefined ? def : v;
+    } catch (_) {
+      return def;
+    }
+  }
+
+  function normWaPhone(raw) {
+    let d = String(raw || "").replace(/\D/g, "");
+    if (d.length === 10) return "91" + d;
+    if (d.length === 12 && d.indexOf("91") === 0) return d;
+    return "";
+  }
+
+  function openWhatsApp(text, phoneRaw) {
+    const ph = phoneRaw ? normWaPhone(phoneRaw) : "";
+    const url = ph
+      ? "https://wa.me/" + ph + "?text=" + encodeURIComponent(text)
+      : "https://wa.me/?text=" + encodeURIComponent(text);
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
+  function findOrderById(orderId) {
+    return (portalData.orders || []).find(o => String(o.OrderId) === String(orderId));
+  }
+
+  function getShopMap() {
+    const m = {};
+    (portalData.shops || []).forEach(s => { m[String(s.ShopId)] = s; });
+    return m;
+  }
+
+  /* ==================== 1. WHATSAPP GENERATORS ==================== */
+
+  // A. Seller WhatsApp (Order ID, Items for that shop, Total CP -> Group/Contact picker)
+  window.waOrderSeller = function (orderId, shopId) {
+    const o = findOrderById(orderId);
+    if (!o) return;
+    const shops = getShopMap();
+    const items = parseJsonSafe(o.ItemsJson, []).filter(it => !shopId || String(it.shopId) === String(shopId));
+    const shop = shops[String(shopId)] || {};
+    const shopName = shop.Name || shopId || "Shop";
+
+    let totalCp = 0;
+    const lines = items.map(it => {
+      const qty = Number(it.qty || 1);
+      const cp = Number(it.costPrice || 0);
+      const lineCp = Math.round(cp * qty * 100) / 100;
+      totalCp = Math.round((totalCp + lineCp) * 100) / 100;
+      return `• ${it.name} × ${qty} (CP ₹${lineCp})`;
+    });
+
+    const msg =
+      `📦 *PRANAM MITHILA — SELLER ORDER*\n` +
+      `*Order ID:* ${o.OrderId}\n` +
+      `*Shop:* ${shopName}\n\n` +
+      `*Items:*\n${lines.join("\n")}\n\n` +
+      `💰 *Total CP:* ₹${totalCp}\n` +
+      `⏱️ Please pack & keep ready for rider pickup.`;
+
+    openWhatsApp(msg, "");
+  };
+
+  // B. Rider WhatsApp (Store Address + Customer Address + Maps, STRICTLY NO Customer Name or Phone)
+  window.waOrderRider = function (orderId) {
+    const o = findOrderById(orderId);
+    if (!o) return;
+    const shops = getShopMap();
+    const items = parseJsonSafe(o.ItemsJson, []);
+    let sids = parseJsonSafe(o.ShopIdsJson, []).map(String);
+    if (!sids.length) {
+      items.forEach(it => { if (it.shopId && sids.indexOf(String(it.shopId)) === -1) sids.push(String(it.shopId)); });
+    }
+    const itemCount = items.reduce((s, i) => s + Number(i.qty || 1), 0);
+    const assignedRider = (portalData.users || []).find(u => String(u.UserId) === String(o.AssignedRiderId));
+
+    const pickupLines = sids.map((sid, idx) => {
+      const sh = shops[sid] || {};
+      const addr = String(sh.Address || "").trim() || "Singhiya Market";
+      const hasPin = sh.Lat !== "" && sh.Lat !== undefined && sh.Lng !== "" && sh.Lng !== undefined && isFinite(Number(sh.Lat)) && isFinite(Number(sh.Lng));
+      const mapUrl = hasPin ? `\n   Map: https://maps.google.com/?q=${Number(sh.Lat)},${Number(sh.Lng)}` : "";
+      return `Stop ${idx + 1}: *${sh.Name || sid}*\n   Store Address: ${addr}${mapUrl}`;
+    });
+
+    const hasCustPin = isFinite(Number(o.CustomerLat)) && isFinite(Number(o.CustomerLng)) && (Number(o.CustomerLat) !== 0 || Number(o.CustomerLng) !== 0);
+    const custMap = hasCustPin ? `\nDrop Map: https://maps.google.com/?q=${Number(o.CustomerLat)},${Number(o.CustomerLng)}` : "";
+    const payLine = String(o.PaymentMethod).toUpperCase() === "COD"
+      ? `💵 *Collect COD:* ₹${Number(o.GrandTotal)}`
+      : `✅ *Paid Online* (Collect ₹0)`;
+
+    const msg =
+      `🛵 *PRANAM MITHILA — RIDER DISPATCH*\n` +
+      `*Order ID:* ${o.OrderId}` +
+      (assignedRider ? `\n*Assigned Rider:* ${assignedRider.Name}` : "") +
+      `\n*Total Items:* ${itemCount}\n\n` +
+      `🏪 *Pickup Store(s):*\n${pickupLines.join("\n")}\n\n` +
+      `📍 *Customer Delivery Address:*\n${o.CustomerAddress}\n` +
+      `Distance: ${Number(o.DistanceKm || 0)} km${custMap}\n\n` +
+      `${payLine}\n` +
+      `⚠️ Confirm Delivery OTP on handover. Contact Manager on 92880 84586 if needed.`;
+
+    openWhatsApp(msg, "");
+  };
+
+  // C. Customer Order Confirmation WhatsApp (opens directly to Customer's number)
+  window.waOrderCustomer = function (orderId) {
+    const o = findOrderById(orderId);
+    if (!o) return;
+    const items = parseJsonSafe(o.ItemsJson, []);
+    const itemLines = items.map(it => `• ${it.name} × ${Number(it.qty || 1)} (₹${Number(it.sellingPrice || 0) * Number(it.qty || 1)})`);
+    const payTxt = String(o.PaymentMethod).toUpperCase() === "COD"
+      ? `Cash on Delivery (₹${Number(o.GrandTotal)})`
+      : `Paid Online (₹${Number(o.GrandTotal)})`;
+
+    const msg =
+      `🙏 Namaste *${o.CustomerName}*!\n` +
+      `Thank you for ordering from *Pranam Mithila*.\n\n` +
+      `*Order ID:* ${o.OrderId}\n` +
+      `*Items:*\n${itemLines.join("\n")}\n\n` +
+      `*Grand Total:* ₹${Number(o.GrandTotal)} (${payTxt})\n` +
+      `*Delivery Address:* ${o.CustomerAddress}\n` +
+      `*Est. Delivery Time:* ~${Number(o.WaitTimeMins || 20)} mins\n\n` +
+      `Please reply *YES* to confirm your order so we can prepare & dispatch it right away! 🛵\n` +
+      `Support: 92880 84586`;
+
+    openWhatsApp(msg, o.CustomerPhone);
+  };
+
+  // D. Other Manager Tab WhatsApp Helpers
+  window.waShopOwner = function (shopId) {
+    const s = getShopMap()[String(shopId)];
+    if (!s) return;
+    openWhatsApp(`🙏 Namaste *${s.Name}*! Message from Pranam Mithila Manager.`, s.OwnerPhone);
+  };
+
+  window.waPartnerUser = function (userId) {
+    const u = (portalData.users || []).find(x => String(x.UserId) === String(userId));
+    if (!u) return;
+    openWhatsApp(`🙏 Namaste *${u.Name}* (${u.Role})! Message from Pranam Mithila Manager.`, u.Phone);
+  };
+
+  window.waPartnerBalance = function (userId) {
+    const b = (portalData.balances || []).find(x => String(x.userId) === String(userId));
+    const u = (portalData.users || []).find(x => String(x.UserId) === String(userId));
+    if (!b) return;
+    const msg =
+      `💰 *Pranam Mithila — Payout Summary*\n` +
+      `*Name:* ${b.name} (${b.role})\n` +
+      `Earned: ₹${Number(b.earned)}\n` +
+      (Number(b.deductions) ? `Deductions: −₹${Number(b.deductions)}\n` : "") +
+      `Paid: ₹${Number(b.paid)}\n` +
+      `*Pending Balance:* ₹${Number(b.pending)}`;
+    openWhatsApp(msg, u ? u.Phone : "");
+  };
+
+  window.waSharePromo = function (code) {
+    const p = (portalData.promos || []).find(x => String(x.Code) === String(code));
+    if (!p) return;
+    const offer = String(p.Type) === "PERCENT" ? `${Number(p.Value)}% OFF` : `Flat ₹${Number(p.Value)} OFF`;
+    const msg =
+      `🎉 *Pranam Mithila Offer!*\n` +
+      `Use code *${p.Code}* to get *${offer}* on orders ₹${Number(p.MinCart || 0)}+!\n` +
+      `Order now: https://www.pranammithila.store/`;
+    openWhatsApp(msg, "");
+  };
+
+  window.waProductRequest = function (reqId) {
+    const r = (portalData.productRequests || []).find(x => String(x.RequestId) === String(reqId));
+    if (!r) return;
+    const u = (portalData.users || []).find(x => String(x.UserId) === String(r.SellerId));
+    openWhatsApp(`🙏 Regarding your product request *${r.Name}* (CP ₹${Number(r.CostPrice)}) on Pranam Mithila:`, u ? u.Phone : "");
+  };
+
+  /* ==================== 2. CANCEL ORDER MODAL (MANAGER & RIDER OTP FLOW) ==================== */
+  let cancelCtx = { orderId: "", role: "", verifiedOtp: "", selectedReason: "" };
+
+  function ensureCancelModal() {
+    let modal = document.getElementById("pmCancelModal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "pmCancelModal";
+      modal.className = "modal-bg hidden";
+      modal.style.zIndex = "160";
+      modal.innerHTML = `<div class="modal-card" id="pmCancelModalCard" style="max-width:440px;"></div>`;
+      document.body.appendChild(modal);
+    }
+    return modal;
+  }
+
+  window.closeCancelModal = function () {
+    const m = document.getElementById("pmCancelModal");
+    if (m) m.classList.add("hidden");
+  };
+
+  window.openCancelModal = function (orderId, role) {
+    cancelCtx = { orderId: String(orderId), role: String(role).toUpperCase(), verifiedOtp: "", selectedReason: "" };
+    const m = ensureCancelModal();
+    if (cancelCtx.role === "RIDER") renderRiderOtpStep();
+    else renderReasonStep();
+    m.classList.remove("hidden");
+  };
+
+  function renderRiderOtpStep(errMsg) {
+    const card = document.getElementById("pmCancelModalCard");
+    card.innerHTML = `
+      <div class="modal-top">
+        <button class="close-x" onclick="closeCancelModal()">✕</button>
+        <h3 style="color:#DC2626;">🔐 Cancel Order ${esc(cancelCtx.orderId)}</h3>
+      </div>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:12px;">
+        Ask the Manager for the <strong>4-digit Cancel OTP</strong> for this order before cancelling.
+      </p>
+      <div class="field">
+        <label>4-Digit Cancel OTP from Manager *</label>
+        <input id="pmRiderCancelOtp" type="tel" maxlength="4" placeholder="Enter 4-digit Cancel OTP"
+               style="text-align:center;font-size:18px;letter-spacing:6px;font-weight:800;"
+               onkeydown="if(event.key==='Enter')verifyRiderCancelOtpStep()" />
+      </div>
+      ${errMsg ? `<div style="color:#DC2626;font-size:12.5px;font-weight:700;margin-bottom:10px;">⚠️ ${esc(errMsg)}</div>` : ""}
+      <button id="pmVerifyCancelOtpBtn" class="btn-maroon" style="width:100%;" onclick="verifyRiderCancelOtpStep()">Verify OTP & Continue →</button>
+    `;
+    setTimeout(() => { const inp = document.getElementById("pmRiderCancelOtp"); if (inp) inp.focus(); }, 60);
+  }
+
+  window.verifyRiderCancelOtpStep = async function () {
+    const inp = document.getElementById("pmRiderCancelOtp");
+    const otp = (inp && inp.value || "").trim();
+    if (otp.length !== 4) return renderRiderOtpStep("Enter the 4-digit Cancel OTP.");
+    const btn = document.getElementById("pmVerifyCancelOtpBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Verifying..."; }
+
+    const res = await api({ action: "verifyCancelOtp", orderId: cancelCtx.orderId, cancelOtp: otp });
+    if (!res || !res.ok) {
+      return renderRiderOtpStep((res && res.error) || "Invalid Cancel OTP. Try again.");
+    }
+    cancelCtx.verifiedOtp = otp;
+    renderReasonStep();
+  };
+
+  window.selectCancelReason = function (idx) {
+    cancelCtx.selectedReason = CANCEL_REASONS[idx] || "";
+    document.querySelectorAll(".pm-reason-pill").forEach((el, i) => {
+      const active = i === idx;
+      el.style.background = active ? "#801830" : "#FDF2F4";
+      el.style.color = active ? "#FFFFFF" : "#801830";
+      el.style.borderColor = active ? "#801830" : "rgba(128,24,48,0.22)";
+    });
+    const err = document.getElementById("pmCancelReasonErr");
+    if (err) err.textContent = "";
+  };
+
+  function renderReasonStep() {
+    const isRider = cancelCtx.role === "RIDER";
+    const card = document.getElementById("pmCancelModalCard");
+    card.innerHTML = `
+      <div class="modal-top">
+        <button class="close-x" onclick="closeCancelModal()">✕</button>
+        <h3 style="color:#DC2626;">❌ Cancel Order ${esc(cancelCtx.orderId)}</h3>
+      </div>
+      ${isRider ? `<div style="background:#ECFDF5;color:#065F46;padding:7px 12px;border-radius:12px;font-size:12px;font-weight:700;margin-bottom:10px;">✅ Cancel OTP verified! Select the cancellation reason below:</div>` : `<p style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">Select a reason for cancelling this order (cancels immediately at any stage):</p>`}
+      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
+        ${CANCEL_REASONS.map((r, i) => `
+          <button type="button" class="pm-reason-pill" onclick="selectCancelReason(${i})"
+            style="text-align:left;padding:10px 14px;border-radius:14px;background:#FDF2F4;color:#801830;border:1.5px solid rgba(128,24,48,0.22);font-size:13px;font-weight:700;">
+            ${esc(r)}
+          </button>
+        `).join("")}
+      </div>
+      <div class="field">
+        <label>Extra Note (Optional)</label>
+        <input id="pmCancelExtraNote" type="text" maxlength="160" placeholder="Add any short note..." />
+      </div>
+      <div id="pmCancelReasonErr" style="color:#DC2626;font-size:12.5px;font-weight:700;margin-bottom:8px;"></div>
+      <button id="pmConfirmCancelBtn" style="width:100%;background:#DC2626;color:#fff;padding:12px 18px;border-radius:9999px;font-size:13.5px;font-weight:800;" onclick="submitOrderCancellation()">
+        ❌ Confirm Order Cancellation
+      </button>
+    `;
+  }
+
+  window.submitOrderCancellation = async function () {
+    const note = (document.getElementById("pmCancelExtraNote") && document.getElementById("pmCancelExtraNote").value || "").trim();
+    let finalReason = cancelCtx.selectedReason;
+    if (finalReason && note) finalReason += " — " + note;
+    else if (!finalReason && note) finalReason = note;
+
+    if (cancelCtx.role === "RIDER" && !finalReason) {
+      const err = document.getElementById("pmCancelReasonErr");
+      if (err) err.textContent = "Please tap one of the reasons above before cancelling.";
+      return;
+    }
+    if (!finalReason) finalReason = "Cancelled by Manager";
+
+    const btn = document.getElementById("pmConfirmCancelBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Cancelling..."; }
+
+    const res = await api({
+      action: "cancelOrder",
+      orderId: cancelCtx.orderId,
+      cancelOtp: cancelCtx.verifiedOtp,
+      reason: finalReason
+    });
+
+    if (!res || !res.ok) {
+      if (btn) { btn.disabled = false; btn.textContent = "❌ Confirm Order Cancellation"; }
+      return;
+    }
+
+    closeCancelModal();
+    alert(`❌ Order ${cancelCtx.orderId} cancelled.\nReason: ${finalReason}`);
+    refreshPortal(false, true);
+  };
+
+  window.regenCancelOtpBtn = async function (orderId) {
+    if (!confirm("Generate a new 4-digit Cancel OTP for " + orderId + "?")) return;
+    const res = await api({ action: "regenerateCancelOtp", orderId: orderId });
+    if (res && res.ok) {
+      alert("🔑 New Cancel OTP for " + orderId + ": " + res.cancelOtp);
+      refreshPortal(false, true);
+    }
+  };
+
+  /* ==================== 3. HOOK SHOP ADDRESS INTO SAVE & EDIT ==================== */
+  const _origApiWaAddr = api;
+  api = async function (payload) {
+    if (payload && payload.action === "saveShop") {
+      const addrEl = document.getElementById("shAddr");
+      if (addrEl) payload.address = addrEl.value.trim();
+    }
+    return _origApiWaAddr(payload);
+  };
+
+  if (typeof window.editShopPin === "function") {
+    const _origEditShopPinAddr = window.editShopPin;
+    window.editShopPin = function (shopId) {
+      _origEditShopPinAddr(shopId);
+      const s = getShopMap()[String(shopId)];
+      const addrEl = document.getElementById("shAddr");
+      if (addrEl && s) addrEl.value = s.Address || "";
+    };
+  }
+  if (typeof window.resetShopEdit === "function") {
+    const _origResetShopEditAddr = window.resetShopEdit;
+    window.resetShopEdit = function () {
+      _origResetShopEditAddr();
+      const addrEl = document.getElementById("shAddr");
+      if (addrEl) addrEl.value = "";
+    };
+  }
+
+  /* ==================== 4. INJECT BUTTONS INTO MANAGER TABS ==================== */
+  const WA_BTN_STYLE = "background:#25D366;color:#fff;padding:7px 12px;border-radius:9999px;font-size:11.5px;font-weight:800;";
+
+  const _origRenderManagerCancelWa = renderManager;
+  renderManager = function (c) {
+    _origRenderManagerCancelWa(c);
+
+    // A. ORDERS TAB: Cancel OTP + Cancel Anytime + 3 WhatsApp Buttons (Seller CP, Rider Dispatch, Customer Confirm)
+    if (activeSection === "orders") {
+      const shops = getShopMap();
+      const cards = c.querySelectorAll(".card");
+      (portalData.orders || []).forEach(function (o, idx) {
+        const card = cards[idx];
+        if (!card) return;
+        const st = String(o.Status || "");
+        const isActive = st !== "DELIVERED" && st !== "CANCELLED";
+
+        // Show Cancel OTP for active orders, or Cancellation Reason if cancelled
+        if (isActive && o.CancelOtp) {
+          const otpBar = document.createElement("div");
+          otpBar.style.cssText = "display:inline-flex;align-items:center;gap:6px;background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;padding:4px 10px;border-radius:9999px;font-size:11.5px;font-weight:800;margin:4px 0 8px;";
+          otpBar.innerHTML = `🔑 Cancel OTP (for Rider): <span style="letter-spacing:1.5px;font-size:13px;">${esc(o.CancelOtp)}</span> <button type="button" title="Regenerate Cancel OTP" onclick="regenCancelOtpBtn('${esc(o.OrderId)}')" style="background:#fff;color:#991B1B;border-radius:9999px;padding:1px 7px;font-size:11px;">↻</button>`;
+          const actionRow = card.lastElementChild;
+          if (actionRow) card.insertBefore(otpBar, actionRow);
+          else card.appendChild(otpBar);
+        } else if (st === "CANCELLED") {
+          const cInfo = document.createElement("div");
+          cInfo.style.cssText = "background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;padding:7px 10px;border-radius:12px;font-size:12px;font-weight:700;margin:6px 0;";
+          cInfo.innerHTML = `❌ Cancelled${o.CancelledBy ? " by " + esc(o.CancelledBy) : ""}${o.CancelReason ? " • Reason: " + esc(o.CancelReason) : ""}`;
+          const actionRow = card.lastElementChild;
+          if (actionRow) card.insertBefore(cInfo, actionRow);
+          else card.appendChild(cInfo);
+        }
+
+        // Add Manager Cancel Button (works at ANY stage before Delivered/Cancelled)
+        const actionRow = card.lastElementChild;
+        if (isActive && actionRow) {
+          actionRow.insertAdjacentHTML("beforeend",
+            `<button type="button" onclick="openCancelModal('${esc(o.OrderId)}','MANAGER')" style="background:#DC2626;color:#fff;padding:10px 14px;border-radius:9999px;font-size:12px;font-weight:800;">❌ Cancel</button>`
+          );
+        }
+
+        // Build per-shop Seller WhatsApp buttons (with Total CP)
+        const items = parseJsonSafe(o.ItemsJson, []);
+        const cpByShop = {};
+        const shopOrder = [];
+        items.forEach(it => {
+          const sid = String(it.shopId || "");
+          if (!sid) return;
+          if (!(sid in cpByShop)) { cpByShop[sid] = 0; shopOrder.push(sid); }
+          cpByShop[sid] = Math.round((cpByShop[sid] + Number(it.costPrice || 0) * Number(it.qty || 1)) * 100) / 100;
+        });
+
+        const sellerBtns = shopOrder.map(sid => {
+          const sName = (shops[sid] && shops[sid].Name) || sid;
+          const label = shopOrder.length > 1
+            ? `💬 WA Seller: ${esc(sName)} (CP ₹${cpByShop[sid]})`
+            : `💬 WA Seller (CP ₹${cpByShop[sid]})`;
+          return `<button type="button" style="${WA_BTN_STYLE}" onclick="waOrderSeller('${esc(o.OrderId)}','${esc(sid)}')">${label}</button>`;
+        }).join("");
+
+        // WhatsApp Action Bar (Seller Group + Rider Group + Customer Confirm)
+        const waRow = document.createElement("div");
+        waRow.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px dashed #E5E7EB;";
+        waRow.innerHTML =
+          sellerBtns +
+          `<button type="button" style="${WA_BTN_STYLE}background:#128C7E;" onclick="waOrderRider('${esc(o.OrderId)}')">🛵 WA Rider (Address Only)</button>` +
+          `<button type="button" style="${WA_BTN_STYLE}background:#075E54;" onclick="waOrderCustomer('${esc(o.OrderId)}')">✅ WA Customer (Confirm)</button>`;
+        card.appendChild(waRow);
+      });
+    }
+
+    // B. SHOPS TAB: Store Address field + WhatsApp Shop Owner button
+    else if (activeSection === "shops") {
+      const cards = c.querySelectorAll(".card");
+      if (cards.length) {
+        const grid = cards[0].querySelector(".grid-2");
+        if (grid && !document.getElementById("shAddr")) {
+          grid.insertAdjacentHTML("beforeend",
+            `<div class="field"><label>Shop Full Address (For Rider WhatsApp)</label><input id="shAddr" placeholder="e.g. Near Singhiya Hanuman Mandir, Main Road" /></div>`
+          );
+        }
+        (portalData.shops || []).forEach(function (s, idx) {
+          const card = cards[idx + 1];
+          if (!card) return;
+          if (s.Address) {
+            const info = card.querySelector("div > div");
+            if (info) info.innerHTML += `<br><span style="color:var(--ink);">🏠 ${esc(s.Address)}</span>`;
+          }
+          const delBtn = card.querySelector("button:last-of-type");
+          if (delBtn) {
+            delBtn.insertAdjacentHTML("beforebegin",
+              `<button type="button" style="${WA_BTN_STYLE}margin-right:6px;padding:6px 10px;" onclick="waShopOwner('${esc(s.ShopId)}')">💬 WA</button>`
+            );
+          }
+        });
+      }
+    }
+
+    // C. RIDER & SELLERS TAB: WhatsApp button on each user card
+    else if (activeSection === "rider") {
+      const cards = c.querySelectorAll(".card");
+      (portalData.users || []).forEach(function (u, idx) {
+        const card = cards[idx + 1];
+        if (!card) return;
+        const btnWrap = card.querySelector("div:last-child");
+        if (btnWrap) {
+          btnWrap.insertAdjacentHTML("afterbegin",
+            `<button type="button" style="${WA_BTN_STYLE}padding:6px 10px;" onclick="waPartnerUser('${esc(u.UserId)}')">💬 WA</button>`
+          );
+        }
+      });
+    }
+
+    // D. FINANCE TAB: WhatsApp Payout Summary button on each partner balance row
+    else if (activeSection === "finance") {
+      const rows = c.querySelectorAll(".bal-row");
+      (portalData.balances || []).forEach(function (b, idx) {
+        const row = rows[idx];
+        if (!row) return;
+        row.insertAdjacentHTML("beforeend",
+          `<button type="button" style="${WA_BTN_STYLE}padding:6px 10px;" onclick="waPartnerBalance('${esc(b.userId)}')">💬 WA Summary</button>`
+        );
+      });
+    }
+
+    // E. PROMOS TAB: WhatsApp Share Offer button
+    else if (activeSection === "promos") {
+      const cards = c.querySelectorAll(".card");
+      (portalData.promos || []).forEach(function (p, idx) {
+        const card = cards[idx + 1];
+        if (!card) return;
+        const delBtn = card.querySelector("button.btn-soft");
+        if (delBtn) {
+          delBtn.insertAdjacentHTML("beforebegin",
+            `<button type="button" style="${WA_BTN_STYLE}margin-right:6px;padding:6px 10px;" onclick="waSharePromo('${esc(p.Code)}')">💬 WA Share</button>`
+          );
+        }
+      });
+    }
+
+    // F. REQUESTS TAB: WhatsApp Seller button
+    else if (activeSection === "requests") {
+      const pending = (portalData.productRequests || []).filter(r => r.Status === "PENDING");
+      const cards = c.querySelectorAll(".card");
+      pending.forEach(function (r, idx) {
+        const card = cards[idx];
+        if (!card) return;
+        const btnRow = card.querySelector("div");
+        if (btnRow) {
+          btnRow.insertAdjacentHTML("beforeend",
+            `<button type="button" style="${WA_BTN_STYLE}padding:7px 12px;" onclick="waProductRequest('${esc(r.RequestId)}')">💬 WA Seller</button>`
+          );
+        }
+      });
+    }
+  };
+
+  /* ==================== 5. INJECT RIDER CANCEL BUTTON (OTP -> REASONS POPUP) ==================== */
+  const _origRenderRiderCancel = renderRider;
+  renderRider = function (c) {
+    _origRenderRiderCancel(c);
+    if (activeSection !== "home") return;
+
+    const active = (portalData.orders || []).filter(o => o.status !== "DELIVERED" && o.status !== "CANCELLED");
+    const cards = c.querySelectorAll(".card");
+    active.forEach(function (o, idx) {
+      const card = cards[idx + 1];
+      if (!card) return;
+      const actionRow = card.lastElementChild;
+      if (actionRow) {
+        actionRow.insertAdjacentHTML("beforeend",
+          `<button type="button" onclick="openCancelModal('${esc(o.orderId)}','RIDER')" style="background:#FEE2E2;color:#DC2626;border:1.5px solid #FCA5A5;padding:9px 14px;border-radius:9999px;font-size:12px;font-weight:800;">❌ Cancel Order</button>`
+        );
+      }
+    });
+  };
+})();
+</script>
 </body>
 </html>
