@@ -1343,3 +1343,67 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
   };
 })();
 </script>
+<!-- ==================== RIDER PORTAL: MULTI-SHOP PICKUP CHECKPOINTS (ADD-ON) ==================== -->
+<script>
+(function () {
+  window.markShopPickedBtn = async function (orderId, shopId, shopName) {
+    const r = await api({ action: "markShopPicked", orderId: orderId, shopId: shopId });
+    if (!r || !r.ok) return alert((r && r.error) || "Could not update pickup status.");
+    if (r.allPicked) {
+      alert("✅ Picked up from " + shopName + "! All shops collected — order is now Out for Delivery.");
+    }
+    refreshPortal(false, true);
+  };
+
+  const _origRenderRiderMulti = renderRider;
+  renderRider = function (c) {
+    _origRenderRiderMulti(c);
+    if (activeSection !== "home") return;
+
+    const active = (portalData.orders || []).filter(o => o.status !== "DELIVERED" && o.status !== "CANCELLED");
+    const cards = c.querySelectorAll(".card");
+
+    active.forEach(function (o, idx) {
+      const card = cards[idx + 1];
+      if (!card || !Array.isArray(o.pickupStops) || !o.pickupStops.length) return;
+
+      const pickedCount = o.pickupStops.filter(s => s.picked).length;
+      const totalStops = o.pickupStops.length;
+
+      const stopsHtml = o.pickupStops.map(function (st) {
+        const navLink = (st.lat !== null && st.lng !== null)
+          ? `<a target="_blank" href="https://www.google.com/maps/dir/?api=1&destination=${Number(st.lat)},${Number(st.lng)}" class="btn-soft" style="text-decoration:none;padding:5px 10px;font-size:11px;">🗺️ Shop</a>`
+          : "";
+        const actionEl = st.picked
+          ? `<span class="pill" style="background:#DCFCE7;color:#166534;padding:5px 10px;font-size:11px;font-weight:800;">✓ Picked Up</span>`
+          : `<button class="btn-teal" style="padding:6px 12px;font-size:11.5px;" onclick="markShopPickedBtn('${esc(o.orderId)}','${esc(st.shopId)}','${esc(st.name)}')">✅ Picked Up</button>`;
+
+        return `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 0;border-bottom:1px dashed #E5E7EB;">
+            <div style="font-size:12.5px;">
+              <span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:${st.picked ? "#16A34A" : "var(--maroon)"};color:#fff;font-size:11px;font-weight:800;margin-right:6px;">${st.picked ? "✓" : st.stopNumber}</span>
+              <strong style="${st.picked ? "text-decoration:line-through;color:var(--muted);" : ""}">${esc(st.name)}</strong>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;">${navLink}${actionEl}</div>
+          </div>
+        `;
+      }).join("");
+
+      const box = document.createElement("div");
+      box.style.cssText = "background:#F9FAFB;border:1px solid #E5E7EB;border-radius:14px;padding:10px 12px;margin:8px 0 10px;";
+      box.innerHTML = `
+        <div style="font-size:11.5px;font-weight:800;color:var(--maroon);margin-bottom:4px;">
+          🏪 Pickup Checkpoints (${pickedCount}/${totalStops} Picked)
+        </div>
+        ${stopsHtml}
+      `;
+
+      const actionRow = card.lastElementChild;
+      if (actionRow) card.insertBefore(box, actionRow);
+      else card.appendChild(box);
+    });
+  };
+})();
+</script>
+</body>
+</html>
