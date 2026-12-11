@@ -1947,20 +1947,34 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
   };
 })();
 </script>
-<!-- ==================== SELLER ON PRANAM MITHILA PILL BUTTON ==================== -->
+<!-- ==================== PRANAM MITHILA PORTAL ADD-ONS (UNIFIED & SAFE) ==================== -->
 <script>
 (function () {
   const JOIN_FORM_URL =
     "https://docs.google.com/forms/d/e/1FAIpQLScyXxoX5xxPZMUHA5_mRDvFeim5sVo0Iw2oTyNTtSdQHeaYqg/viewform?usp=publish-editor";
 
-  function injectSellerPill() {
-    const existing = document.getElementById("pm-join-partner-pill");
-    if (existing) {
-      existing.textContent = "Seller on Pranam Mithila";
-      existing.href = JOIN_FORM_URL;
-      return;
+  function getScriptUrl() {
+    if (window.SCRIPT_URL) return window.SCRIPT_URL;
+    if (window.API_URL) return window.API_URL;
+    const saved = localStorage.getItem("pm_script_url");
+    if (saved) return saved;
+    const scripts = Array.from(document.querySelectorAll("script"));
+    for (const s of scripts) {
+      const m = (s.textContent || "").match(/https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec/);
+      if (m) return m[0];
     }
+    return "";
+  }
 
+  function esc(str) {
+    return String(str || "").replace(/[&<>"']/g, (m) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[m]));
+  }
+
+  // 1. Compact pill button below "Sign In"
+  function injectSellerPill() {
+    if (document.getElementById("pm-join-partner-pill")) return;
     const buttons = Array.from(document.querySelectorAll("button, input[type='submit']"));
     const signInBtn = buttons.find((el) =>
       /sign\s*in/i.test((el.textContent || el.value || "").trim())
@@ -1969,8 +1983,7 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
 
     const wrap = document.createElement("div");
     wrap.id = "pm-join-partner-wrap";
-    wrap.style.cssText =
-      "display:flex;justify-content:center;align-items:center;width:100%;margin-top:11px;";
+    wrap.style.cssText = "display:flex;justify-content:center;align-items:center;width:100%;margin-top:11px;";
 
     const pill = document.createElement("a");
     pill.id = "pm-join-partner-pill";
@@ -1979,35 +1992,331 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
     pill.rel = "noopener noreferrer";
     pill.textContent = "Seller on Pranam Mithila";
     pill.style.cssText =
-      "display:inline-flex;align-items:center;justify-content:center;" +
-      "padding:5px 15px;border-radius:9999px;" +
-      "font-size:11.5px;font-weight:700;letter-spacing:0.2px;text-decoration:none;" +
-      "color:#801830;background:rgba(255,255,255,0.72);" +
+      "display:inline-flex;align-items:center;justify-content:center;padding:5px 15px;" +
+      "border-radius:9999px;font-size:11.5px;font-weight:700;letter-spacing:0.2px;" +
+      "text-decoration:none;color:#801830;background:rgba(255,255,255,0.72);" +
       "backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);" +
-      "border:1px solid rgba(128,24,48,0.24);" +
-      "box-shadow:0 3px 10px rgba(128,24,48,0.08);" +
-      "transition:all 0.2s ease;";
-
-    pill.addEventListener("mouseenter", () => {
-      pill.style.background = "rgba(13,148,136,0.12)";
-      pill.style.borderColor = "#0D9488";
-      pill.style.color = "#0D9488";
-    });
-    pill.addEventListener("mouseleave", () => {
-      pill.style.background = "rgba(255,255,255,0.72)";
-      pill.style.borderColor = "rgba(128,24,48,0.24)";
-      pill.style.color = "#801830";
-    });
+      "border:1px solid rgba(128,24,48,0.24);box-shadow:0 3px 10px rgba(128,24,48,0.08);";
 
     wrap.appendChild(pill);
     signInBtn.insertAdjacentElement("afterend", wrap);
   }
 
-  injectSellerPill();
-  new MutationObserver(injectSellerPill).observe(document.body, {
-    childList: true,
-    subtree: true
-  });
+  // 2. Seller Phone Ringtone
+  let ringTimer = null;
+  let audioCtx = null;
+
+  function playRingBurst() {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const now = audioCtx.currentTime;
+      [0, 0.22].forEach((offset) => {
+        const osc1 = audioCtx.createOscillator();
+        const osc2 = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc1.frequency.setValueAtTime(440, now + offset);
+        osc2.frequency.setValueAtTime(480, now + offset);
+        gain.gain.setValueAtTime(0.28, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.18);
+        osc1.connect(gain);
+        osc2.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc1.start(now + offset);
+        osc2.start(now + offset);
+        osc1.stop(now + offset + 0.19);
+        osc2.stop(now + offset + 0.19);
+      });
+      if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+    } catch (_) {}
+  }
+
+  window.pmStartSellerRing = function (orderId) {
+    if (ringTimer) return;
+    playRingBurst();
+    ringTimer = setInterval(playRingBurst, 1800);
+    if (!document.getElementById("pm-seller-ring-banner")) {
+      const banner = document.createElement("div");
+      banner.id = "pm-seller-ring-banner";
+      banner.style.cssText =
+        "position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99999;" +
+        "background:linear-gradient(135deg,#801830,#0D9488);color:#fff;padding:12px 20px;" +
+        "border-radius:9999px;font-weight:800;font-size:13.5px;box-shadow:0 12px 30px rgba(0,0,0,0.28);" +
+        "display:flex;align-items:center;gap:12px;cursor:pointer;";
+      banner.innerHTML =
+        `<span>🔔 New Order ${orderId ? "#" + esc(orderId) : ""}! Tap to Accept</span>` +
+        `<span style="background:#fff;color:#801830;padding:4px 12px;border-radius:999px;font-size:12px;">Stop Ring</span>`;
+      banner.onclick = function () {
+        window.pmStopSellerRing();
+        if (orderId) localStorage.setItem("pm_ack_" + orderId, "1");
+      };
+      document.body.appendChild(banner);
+    }
+  };
+
+  window.pmStopSellerRing = function () {
+    if (ringTimer) { clearInterval(ringTimer); ringTimer = null; }
+    const b = document.getElementById("pm-seller-ring-banner");
+    if (b) b.remove();
+  };
+
+  // 3. Manager Hamburger: Onboarding Approvals
+  function injectManagerOnboardingMenu() {
+    const drawer = document.getElementById("drawer") || document.querySelector("aside, nav");
+    if (!drawer || document.getElementById("pm-nav-onboarding")) return;
+    const item = document.createElement("button");
+    item.id = "pm-nav-onboarding";
+    item.type = "button";
+    item.textContent = "📝 Onboarding Approvals";
+    item.style.cssText =
+      "display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:11px 16px;" +
+      "margin:4px 0;border:none;border-radius:9999px;background:rgba(13,148,136,0.12);" +
+      "color:#0D9488;font-weight:800;font-size:13.5px;cursor:pointer;";
+    item.onclick = () => window.pmOpenOnboardingModal();
+    drawer.appendChild(item);
+  }
+
+  window.pmOpenOnboardingModal = async function () {
+    let modal = document.getElementById("pm-onboarding-modal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "pm-onboarding-modal";
+      modal.style.cssText =
+        "position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:99998;" +
+        "display:flex;align-items:center;justify-content:center;padding:16px;";
+      modal.innerHTML =
+        `<div style="background:#fff;border-radius:24px;max-width:540px;width:100%;max-height:85vh;overflow:auto;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,0.25);">` +
+        `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">` +
+        `<h3 style="margin:0;color:#801830;font-size:18px;">📝 Form Onboarding Requests</h3>` +
+        `<button id="pm-close-onb" type="button" style="border:none;background:#f1f5f9;border-radius:999px;padding:6px 12px;font-weight:700;cursor:pointer;">✕</button>` +
+        `</div><div id="pm-onb-list" style="font-size:13.5px;color:#334155;">Loading...</div></div>`;
+      document.body.appendChild(modal);
+      document.getElementById("pm-close-onb").onclick = () => modal.remove();
+    }
+
+    const scriptUrl = getScriptUrl();
+    if (!scriptUrl) {
+      document.getElementById("pm-onb-list").innerHTML = "<p>Apps Script URL not found.</p>";
+      return;
+    }
+
+    try {
+      const res = await fetch(scriptUrl, {
+        method: "POST",
+        body: JSON.stringify({ action: "getOnboardingRequests" })
+      });
+      const data = await res.json();
+      const rows = data.requests || [];
+      if (!rows.length) {
+        document.getElementById("pm-onb-list").innerHTML =
+          `<p style="color:#64748b;">No pending Google Form applications right now.</p>`;
+        return;
+      }
+      document.getElementById("pm-onb-list").innerHTML = rows.map((r) => `
+        <div style="border:1px solid #e2e8f0;border-radius:16px;padding:12px;margin-bottom:10px;">
+          <div style="font-weight:800;color:#0f172a;">${esc(r.name)}
+            <span style="background:#f1f5f9;color:#801830;padding:2px 9px;border-radius:999px;font-size:11px;">${esc(r.role)}</span>
+          </div>
+          <div style="font-size:12.5px;color:#475569;margin:4px 0;">📞 ${esc(r.phone)} ${r.shopName ? "• 🏪 " + esc(r.shopName) : ""}</div>
+          <div style="font-size:12px;color:#64748b;margin-bottom:8px;">📍 ${esc(r.address || "Singhiya")}</div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" onclick="window.pmDecideOnboarding(${Number(r.rowId)},'APPROVE')" style="border:none;border-radius:999px;padding:6px 14px;background:#0D9488;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">✓ Approve & Create ID</button>
+            <button type="button" onclick="window.pmDecideOnboarding(${Number(r.rowId)},'REJECT')" style="border:none;border-radius:999px;padding:6px 14px;background:#fee2e2;color:#991b1b;font-weight:700;font-size:12px;cursor:pointer;">✕ Reject</button>
+          </div>
+        </div>`).join("");
+    } catch (err) {
+      document.getElementById("pm-onb-list").innerHTML = `<p style="color:#dc2626;">Error: ${esc(err.message)}</p>`;
+    }
+  };
+
+  window.pmDecideOnboarding = async function (rowId, decision) {
+    const scriptUrl = getScriptUrl();
+    const res = await fetch(scriptUrl, {
+      method: "POST",
+      body: JSON.stringify({ action: "decideOnboardingRequest", rowId, decision })
+    });
+    const out = await res.json();
+    if (out.ok && out.credentials) {
+      alert(`✅ Onboarded!\nRole: ${out.credentials.role}\nUsername: ${out.credentials.username}\nPassword: ${out.credentials.password}`);
+    }
+    window.pmOpenOnboardingModal();
+  };
+
+  // 4. Rider Self-Unlock Customer Phone
+  window.pmRiderUnlockCustomerPhone = async function (orderId) {
+    const riderPhone = prompt("Privacy Lock: Enter YOUR registered Rider mobile number for Order #" + orderId + ":");
+    if (!riderPhone) return;
+    const scriptUrl = getScriptUrl();
+    const res = await fetch(scriptUrl, {
+      method: "POST",
+      body: JSON.stringify({ action: "riderUnlockCustomerPhone", orderId, riderPhone: riderPhone.trim() })
+    });
+    const data = await res.json();
+    if (data.ok && data.customerPhone) {
+      window.location.href = "tel:" + data.customerPhone;
+    } else {
+      alert(data.error || "Could not unlock customer number.");
+    }
+  };
+
+  // 5. Shop & Product Wise Offers inside Manager Promo Code Section
+  let cachedMeta = { offers: [], shops: [], products: [] };
+
+  async function loadOfferMeta() {
+    const scriptUrl = getScriptUrl();
+    if (!scriptUrl) return;
+    try {
+      const res = await fetch(scriptUrl, {
+        method: "POST",
+        body: JSON.stringify({ action: "getScopedOffers" })
+      });
+      const data = await res.json();
+      if (data && data.ok) {
+        cachedMeta = data;
+        renderScopedOffersList();
+        populateTargetDropdown();
+      }
+    } catch (_) {}
+  }
+
+  function populateTargetDropdown() {
+    const scopeEl = document.getElementById("pm-offer-scope");
+    const targetWrap = document.getElementById("pm-offer-target-wrap");
+    const targetEl = document.getElementById("pm-offer-target");
+    if (!scopeEl || !targetEl || !targetWrap) return;
+    const scope = scopeEl.value;
+    if (scope === "ALL") { targetWrap.style.display = "none"; return; }
+    targetWrap.style.display = "block";
+    const list = scope === "SHOP" ? cachedMeta.shops : cachedMeta.products;
+    targetEl.innerHTML =
+      `<option value="">-- Select ${scope === "SHOP" ? "Shop" : "Product"} --</option>` +
+      list.map((item) => `<option value="${esc(item.id)}" data-name="${esc(item.name)}">${esc(item.name)}</option>`).join("");
+  }
+
+  function renderScopedOffersList() {
+    const box = document.getElementById("pm-scoped-offers-list");
+    if (!box) return;
+    if (!cachedMeta.offers.length) {
+      box.innerHTML = `<div style="font-size:12.5px;color:#64748b;">No active shop/product offers yet.</div>`;
+      return;
+    }
+    box.innerHTML = cachedMeta.offers.map((o) => `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,0.85);border:1px solid rgba(128,24,48,0.16);margin-bottom:8px;">
+        <div>
+          <div style="font-weight:800;font-size:13px;color:#801830;">${esc(o.code)}
+            <span style="background:#0D9488;color:#fff;padding:2px 8px;border-radius:999px;font-size:10.5px;margin-left:4px;">${esc(o.scope)}: ${esc(o.targetName)}</span>
+            ${o.autoApply ? `<span style="background:#fef3c7;color:#92400e;padding:2px 7px;border-radius:999px;font-size:10px;margin-left:3px;">AUTO</span>` : ""}
+          </div>
+          <div style="font-size:12px;color:#475569;margin-top:2px;">${o.discountType === "PERCENT" ? o.discountValue + "% OFF" : "₹" + o.discountValue + " OFF"} • Min ₹${o.minOrder}</div>
+        </div>
+        <button type="button" onclick="window.pmDeleteScopedOffer(${Number(o.rowId)})" style="border:none;border-radius:999px;padding:5px 11px;background:#fee2e2;color:#991b1b;font-weight:700;font-size:11.5px;cursor:pointer;">Delete</button>
+      </div>`).join("");
+  }
+
+  window.pmSaveScopedOffer = async function () {
+    const scriptUrl = getScriptUrl();
+    if (!scriptUrl) return alert("Apps Script URL missing.");
+    const scope = document.getElementById("pm-offer-scope").value;
+    const targetEl = document.getElementById("pm-offer-target");
+    const selectedOpt = targetEl && targetEl.options[targetEl.selectedIndex];
+    const targetId = scope === "ALL" ? "" : targetEl.value;
+    const targetName = scope === "ALL" ? "All Store" : (selectedOpt ? selectedOpt.getAttribute("data-name") : "");
+    if (scope !== "ALL" && !targetId) return alert("Please select a " + (scope === "SHOP" ? "Shop" : "Product") + ".");
+
+    const payload = {
+      action: "saveScopedOffer",
+      scope,
+      targetId,
+      targetName,
+      code: document.getElementById("pm-offer-code").value.trim(),
+      discountType: document.getElementById("pm-offer-type").value,
+      discountValue: Number(document.getElementById("pm-offer-val").value || 0),
+      minOrder: Number(document.getElementById("pm-offer-min").value || 0),
+      autoApply: document.getElementById("pm-offer-auto").checked
+    };
+    if (payload.discountValue <= 0) return alert("Enter a discount value greater than 0.");
+
+    const res = await fetch(scriptUrl, { method: "POST", body: JSON.stringify(payload) });
+    const data = await res.json();
+    if (data && data.ok) {
+      document.getElementById("pm-offer-code").value = "";
+      document.getElementById("pm-offer-val").value = "";
+      loadOfferMeta();
+    }
+  };
+
+  window.pmDeleteScopedOffer = async function (rowId) {
+    const scriptUrl = getScriptUrl();
+    await fetch(scriptUrl, { method: "POST", body: JSON.stringify({ action: "deleteScopedOffer", rowId }) });
+    loadOfferMeta();
+  };
+
+  function injectIntoPromoPanel() {
+    if (document.getElementById("pm-scoped-offer-card")) return;
+    const headings = Array.from(document.querySelectorAll("h1,h2,h3,h4,.card-title,.section-title"));
+    const promoHeader = headings.find((el) => /promo\s*code/i.test(el.textContent || ""));
+    if (!promoHeader) return;
+    const hostContainer = promoHeader.closest("section, .card, main, div") || promoHeader.parentElement;
+    if (!hostContainer) return;
+
+    const card = document.createElement("div");
+    card.id = "pm-scoped-offer-card";
+    card.style.cssText =
+      "margin-top:16px;padding:16px;border-radius:20px;background:rgba(255,255,255,0.78);" +
+      "backdrop-filter:blur(10px);border:1px solid rgba(13,148,136,0.28);box-shadow:0 8px 24px rgba(15,23,42,0.06);";
+    card.innerHTML = `
+      <div style="font-weight:800;font-size:15px;color:#801830;margin-bottom:10px;">🏷️ Shop-Wise & Product-Wise Offers</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+        <div>
+          <label style="font-size:11.5px;font-weight:700;color:#334155;">Offer Applies To</label>
+          <select id="pm-offer-scope" style="width:100%;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;">
+            <option value="SHOP">🏪 Shop-Wise Offer</option>
+            <option value="PRODUCT">🍔 Product-Wise Offer</option>
+            <option value="ALL">🛒 Entire Cart (Global)</option>
+          </select>
+        </div>
+        <div id="pm-offer-target-wrap">
+          <label style="font-size:11.5px;font-weight:700;color:#334155;">Select Shop / Product</label>
+          <select id="pm-offer-target" style="width:100%;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;"></select>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:8px;">
+        <input id="pm-offer-code" placeholder="Code (e.g. APNA15)" style="padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />
+        <select id="pm-offer-type" style="padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;">
+          <option value="PERCENT">% Off</option>
+          <option value="FLAT">₹ Flat Off</option>
+        </select>
+        <input id="pm-offer-val" type="number" placeholder="Value (e.g. 15)" style="padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />
+      </div>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
+        <input id="pm-offer-min" type="number" placeholder="Min Order ₹ (0)" style="width:140px;padding:7px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:12.5px;" />
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:#0D9488;cursor:pointer;">
+          <input id="pm-offer-auto" type="checkbox" /> Auto-Apply in Cart
+        </label>
+        <button type="button" onclick="window.pmSaveScopedOffer()" style="border:none;border-radius:9999px;padding:8px 18px;background:linear-gradient(135deg,#801830,#0D9488);color:#fff;font-weight:800;font-size:12.5px;cursor:pointer;">+ Save Offer</button>
+      </div>
+      <div id="pm-scoped-offers-list"></div>`;
+
+    hostContainer.appendChild(card);
+    document.getElementById("pm-offer-scope").addEventListener("change", populateTargetDropdown);
+    loadOfferMeta();
+  }
+
+  function runInjections() {
+    injectSellerPill();
+    injectManagerOnboardingMenu();
+    injectIntoPromoPanel();
+  }
+
+  runInjections();
+  let debounceTimer = null;
+  new MutationObserver(() => {
+    if (debounceTimer) return;
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null;
+      runInjections();
+    }, 250);
+  }).observe(document.body, { childList: true, subtree: true });
 })();
 </script>
 </body>
