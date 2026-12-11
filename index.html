@@ -1947,5 +1947,68 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
   };
 })();
 </script>
+<!-- ==================== SELLER ON PRANAM MITHILA PILL BUTTON ==================== -->
+<script>
+(function () {
+  const JOIN_FORM_URL =
+    "https://docs.google.com/forms/d/e/1FAIpQLScyXxoX5xxPZMUHA5_mRDvFeim5sVo0Iw2oTyNTtSdQHeaYqg/viewform?usp=publish-editor";
+
+  function injectSellerPill() {
+    const existing = document.getElementById("pm-join-partner-pill");
+    if (existing) {
+      existing.textContent = "Seller on Pranam Mithila";
+      existing.href = JOIN_FORM_URL;
+      return;
+    }
+
+    const buttons = Array.from(document.querySelectorAll("button, input[type='submit']"));
+    const signInBtn = buttons.find((el) =>
+      /sign\s*in/i.test((el.textContent || el.value || "").trim())
+    );
+    if (!signInBtn) return;
+
+    const wrap = document.createElement("div");
+    wrap.id = "pm-join-partner-wrap";
+    wrap.style.cssText =
+      "display:flex;justify-content:center;align-items:center;width:100%;margin-top:11px;";
+
+    const pill = document.createElement("a");
+    pill.id = "pm-join-partner-pill";
+    pill.href = JOIN_FORM_URL;
+    pill.target = "_blank";
+    pill.rel = "noopener noreferrer";
+    pill.textContent = "Seller on Pranam Mithila";
+    pill.style.cssText =
+      "display:inline-flex;align-items:center;justify-content:center;" +
+      "padding:5px 15px;border-radius:9999px;" +
+      "font-size:11.5px;font-weight:700;letter-spacing:0.2px;text-decoration:none;" +
+      "color:#801830;background:rgba(255,255,255,0.72);" +
+      "backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);" +
+      "border:1px solid rgba(128,24,48,0.24);" +
+      "box-shadow:0 3px 10px rgba(128,24,48,0.08);" +
+      "transition:all 0.2s ease;";
+
+    pill.addEventListener("mouseenter", () => {
+      pill.style.background = "rgba(13,148,136,0.12)";
+      pill.style.borderColor = "#0D9488";
+      pill.style.color = "#0D9488";
+    });
+    pill.addEventListener("mouseleave", () => {
+      pill.style.background = "rgba(255,255,255,0.72)";
+      pill.style.borderColor = "rgba(128,24,48,0.24)";
+      pill.style.color = "#801830";
+    });
+
+    wrap.appendChild(pill);
+    signInBtn.insertAdjacentElement("afterend", wrap);
+  }
+
+  injectSellerPill();
+  new MutationObserver(injectSellerPill).observe(document.body, {
+    childList: true,
+    subtree: true
+  });
+})();
+</script>
 </body>
 </html>
