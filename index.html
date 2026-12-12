@@ -2319,5 +2319,451 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
   }).observe(document.body, { childList: true, subtree: true });
 })();
 </script>
+<!-- ==================== STOCK/PRODUCT EDITOR + APPROVALS + COD MANAGEMENT ==================== -->
+<script>
+(function () {
+  function getScriptUrl() {
+    if (window.SCRIPT_URL) return window.SCRIPT_URL;
+    if (window.API_URL) return window.API_URL;
+    const saved = localStorage.getItem("pm_script_url");
+    if (saved) return saved;
+    for (const s of document.querySelectorAll("script")) {
+      const m = (s.textContent || "").match(/https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec/);
+      if (m) return m[0];
+    }
+    return "";
+  }
+
+  function esc(str) {
+    return String(str || "").replace(/[&<>"']/g, (m) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[m]));
+  }
+
+  function detectPortalSession() {
+    // Detect active role from storage or drawer/page signals
+    let role = "";
+    let actorName = "";
+    let shopFilter = "";
+
+    for (let i = 0; i < localStorage.length; i++) {
+      const val = String(localStorage.getItem(localStorage.key(i)) || "");
+      const up = val.toUpperCase();
+      if (up.includes("MANAGER") && !role) role = "MANAGER";
+      else if (up.includes("SELLER") && !role) role = "SELLER";
+      else if (up.includes("RIDER") && !role) role = "RIDER";
+      try {
+        const parsed = JSON.parse(val);
+        if (parsed && typeof parsed === "object") {
+          if (parsed.role) role = String(parsed.role).toUpperCase();
+          if (parsed.shopName) shopFilter = String(parsed.shopName);
+          if (parsed.name || parsed.username) actorName = String(parsed.name || parsed.username);
+        }
+      } catch (_) {}
+    }
+
+    const drawer = document.getElementById("drawer") || document.querySelector("aside, nav");
+    const drawerText = (drawer ? drawer.textContent : "").toLowerCase();
+    if (/promo|onboarding|settings|approvals|website\s*on/i.test(drawerText)) role = "MANAGER";
+    else if (/my\s*products|add\s*product|shop/i.test(drawerText) && role !== "MANAGER") role = "SELLER";
+
+    return { role: role || "SELLER", actorName: actorName || role || "Partner", shopFilter };
+  }
+
+  async function apiCall(payload) {
+    const url = getScriptUrl();
+    if (!url) throw new Error("Apps Script Web App URL not found.");
+    const res = await fetch(url, { method: "POST", body: JSON.stringify(payload) });
+    return await res.json();
+  }
+
+  function makePillBtn(id, label, bg, color, onClick) {
+    const btn = document.createElement("button");
+    btn.id = id;
+    btn.type = "button";
+    btn.textContent = label;
+    btn.style.cssText =
+      `display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:11px 16px;` +
+      `margin:5px 0;border:none;border-radius:9999px;background:${bg};color:${color};` +
+      `font-weight:800;font-size:13px;cursor:pointer;backdrop-filter:blur(8px);` +
+      `box-shadow:0 3px 10px rgba(0,0,0,0.06);`;
+    btn.onclick = onClick;
+    return btn;
+  }
+
+  function openModalShell(id, title) {
+    const old = document.getElementById(id);
+    if (old) old.remove();
+    const modal = document.createElement("div");
+    modal.id = id;
+    modal.style.cssText =
+      "position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:99998;" +
+      "display:flex;align-items:center;justify-content:center;padding:14px;";
+    modal.innerHTML =
+      `<div style="background:#fff;border-radius:24px;max-width:620px;width:100%;max-height:88vh;overflow:auto;padding:18px;box-shadow:0 22px 55px rgba(0,0,0,0.28);">` +
+      `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">` +
+      `<h3 style="margin:0;color:#801830;font-size:17px;">${title}</h3>` +
+      `<button type="button" id="${id}-close" style="border:none;background:#f1f5f9;border-radius:999px;padding:6px 12px;font-weight:800;cursor:pointer;">✕</button>` +
+      `</div><div id="${id}-body" style="font-size:13px;color:#334155;">Loading...</div></div>`;
+    document.body.appendChild(modal);
+    document.getElementById(id + "-close").onclick = () => modal.remove();
+    return document.getElementById(id + "-body");
+  }
+
+  // ==================== 1. STOCK & PRODUCT EDITOR MODAL (SELLER & MANAGER) ====================
+  let cachedProducts = [];
+
+  window.pmOpenProductEditorModal = async function () {
+    const sess = detectPortalSession();
+    const isManager = sess.role === "MANAGER";
+    const bodyEl = openModalShell(
+      "pm-prod-editor-modal",
+      isManager ? "📦 Stock & Product Editor (Live)" : "📦 Stock & Product Editor (Needs Approval)"
+    );
+
+    try {
+      const data = await apiCall({
+        action: "pmGetProductsAndEdits",
+        actorRole: sess.role,
+        shopFilter: sess.shopFilter
+      });
+      if (!data.ok) {
+        bodyEl.innerHTML = `<p style="color:#dc2626;">${esc(data.error || "Failed to load products")}</p>`;
+        return;
+      }
+      cachedProducts = data.products || [];
+      renderProductList(bodyEl, isManager, "");
+    } catch (err) {
+      bodyEl.innerHTML = `<p style="color:#dc2626;">Error: ${esc(err.message)}</p>`;
+    }
+  };
+
+  function renderProductList(container, isManager, query) {
+    const q = String(query || "").trim().toLowerCase();
+    const filtered = cachedProducts.filter(
+      (p) => !q || p.name.toLowerCase().includes(q) || p.shop.toLowerCase().includes(q)
+    );
+
+    container.innerHTML =
+      `<div style="margin-bottom:10px;">` +
+      `<input id="pm-prod-search" value="${esc(query)}" placeholder="Search product or shop..." ` +
+      `style="width:100%;box-sizing:border-box;padding:9px 14px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />` +
+      (!isManager
+        ? `<div style="margin-top:6px;font-size:11.5px;color:#0D9488;font-weight:700;">ℹ️ Seller edits require Manager approval before going live.</div>`
+        : "") +
+      `</div>` +
+      (filtered.length
+        ? filtered.map((p, idx) => `
+          <div style="border:1px solid #e2e8f0;border-radius:16px;padding:12px;margin-bottom:10px;background:#fafafa;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div>
+                <div style="font-weight:800;color:#0f172a;font-size:14px;">${esc(p.name)}</div>
+                <div style="font-size:11.5px;color:#64748b;">🏪 ${esc(p.shop || "Store")} • ₹${p.price}</div>
+              </div>
+              <button type="button" onclick="window.pmQuickToggleStock('${esc(p.id)}')" style="border:none;border-radius:999px;padding:5px 12px;font-weight:800;font-size:11.5px;cursor:pointer;background:${p.inStock ? "#dcfce7" : "#fee2e2"};color:${p.inStock ? "#166534" : "#991b1b"};">
+                ${p.inStock ? "● In Stock" : "○ Out of Stock"}
+              </button>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
+              <div>
+                <label style="font-size:11px;font-weight:700;color:#475569;">Price (₹)</label>
+                <input id="pm-ep-price-${idx}" type="number" value="${p.price}" style="width:100%;box-sizing:border-box;padding:7px 11px;border-radius:999px;border:1px solid #cbd5e1;font-size:12.5px;" />
+              </div>
+              <div>
+                <label style="font-size:11px;font-weight:700;color:#475569;">Stock Status</label>
+                <select id="pm-ep-stock-${idx}" style="width:100%;padding:7px 11px;border-radius:999px;border:1px solid #cbd5e1;font-size:12.5px;">
+                  <option value="1" ${p.inStock ? "selected" : ""}>In Stock</option>
+                  <option value="0" ${!p.inStock ? "selected" : ""}>Out of Stock</option>
+                </select>
+              </div>
+            </div>
+            <div style="margin-top:8px;">
+              <label style="font-size:11px;font-weight:700;color:#475569;">Image URL</label>
+              <input id="pm-ep-img-${idx}" value="${esc(p.image)}" placeholder="https://..." style="width:100%;box-sizing:border-box;padding:7px 11px;border-radius:999px;border:1px solid #cbd5e1;font-size:12px;" />
+            </div>
+            <div style="margin-top:8px;">
+              <label style="font-size:11px;font-weight:700;color:#475569;">Description</label>
+              <textarea id="pm-ep-desc-${idx}" rows="2" placeholder="Product description..." style="width:100%;box-sizing:border-box;padding:7px 11px;border-radius:14px;border:1px solid #cbd5e1;font-size:12px;">${esc(p.description)}</textarea>
+            </div>
+            <div style="margin-top:8px;text-align:right;">
+              <button type="button" onclick="window.pmSubmitProductEdit(${idx},'${esc(p.id)}')" style="border:none;border-radius:9999px;padding:7px 16px;background:linear-gradient(135deg,#801830,#0D9488);color:#fff;font-weight:800;font-size:12px;cursor:pointer;">
+                ${isManager ? "💾 Save Live" : "📤 Send for Manager Approval"}
+              </button>
+            </div>
+          </div>`).join("")
+        : `<p style="color:#64748b;">No matching products found.</p>`);
+
+    const searchInput = document.getElementById("pm-prod-search");
+    if (searchInput) {
+      searchInput.oninput = (e) => renderProductList(container, isManager, e.target.value);
+      searchInput.focus();
+      searchInput.setSelectionRange(searchInput.value.length, searchInput.value.length);
+    }
+  }
+
+  window.pmQuickToggleStock = async function (prodId) {
+    const p = cachedProducts.find((x) => x.id === prodId);
+    if (!p) return;
+    const sess = detectPortalSession();
+    const res = await apiCall({
+      action: "pmSaveProductEdit",
+      actorRole: sess.role,
+      actorName: sess.actorName,
+      productId: p.id,
+      productName: p.name,
+      shopName: p.shop,
+      inStock: !p.inStock,
+      price: p.price,
+      image: p.image,
+      description: p.description
+    });
+    alert(res.message || res.error || "Updated");
+    window.pmOpenProductEditorModal();
+  };
+
+  window.pmSubmitProductEdit = async function (idx, prodId) {
+    const p = cachedProducts.find((x) => x.id === prodId);
+    if (!p) return;
+    const sess = detectPortalSession();
+    const res = await apiCall({
+      action: "pmSaveProductEdit",
+      actorRole: sess.role,
+      actorName: sess.actorName,
+      productId: p.id,
+      productName: p.name,
+      shopName: p.shop,
+      inStock: document.getElementById("pm-ep-stock-" + idx).value === "1",
+      price: Number(document.getElementById("pm-ep-price-" + idx).value || 0),
+      image: document.getElementById("pm-ep-img-" + idx).value.trim(),
+      description: document.getElementById("pm-ep-desc-" + idx).value.trim()
+    });
+    alert(res.message || res.error || "Saved");
+    window.pmOpenProductEditorModal();
+  };
+
+  // ==================== 2. MANAGER: SELLER PRODUCT EDIT APPROVALS ====================
+  window.pmOpenProductApprovalsModal = async function () {
+    const bodyEl = openModalShell("pm-prod-approvals-modal", "✅ Seller Product Edit Approvals");
+    try {
+      const data = await apiCall({ action: "pmGetProductsAndEdits", actorRole: "MANAGER" });
+      const pending = data.pendingEdits || [];
+      if (!pending.length) {
+        bodyEl.innerHTML = `<p style="color:#64748b;">No pending seller product edits right now.</p>`;
+        return;
+      }
+      bodyEl.innerHTML = pending.map((r) => `
+        <div style="border:1px solid #e2e8f0;border-radius:16px;padding:12px;margin-bottom:10px;">
+          <div style="font-weight:800;color:#0f172a;">${esc(r.productName)}
+            <span style="background:#f1f5f9;color:#801830;padding:2px 8px;border-radius:999px;font-size:11px;">${esc(r.shopName)}</span>
+          </div>
+          <div style="font-size:12px;color:#475569;margin:5px 0;">
+            Stock: <b>${r.inStock ? "In Stock" : "Out of Stock"}</b> • New Price: <b>₹${r.price}</b>
+          </div>
+          <div style="font-size:11.5px;color:#64748b;margin-bottom:4px;">Description: ${esc(r.description || "—")}</div>
+          <div style="font-size:11px;color:#64748b;word-break:break-all;margin-bottom:8px;">Image: ${esc(r.image || "—")}</div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" onclick="window.pmDecideProdEdit(${Number(r.rowId)},'APPROVE')" style="border:none;border-radius:999px;padding:6px 14px;background:#0D9488;color:#fff;font-weight:800;font-size:12px;cursor:pointer;">✓ Approve & Go Live</button>
+            <button type="button" onclick="window.pmDecideProdEdit(${Number(r.rowId)},'REJECT')" style="border:none;border-radius:999px;padding:6px 14px;background:#fee2e2;color:#991b1b;font-weight:800;font-size:12px;cursor:pointer;">✕ Reject</button>
+          </div>
+        </div>`).join("");
+    } catch (err) {
+      bodyEl.innerHTML = `<p style="color:#dc2626;">Error: ${esc(err.message)}</p>`;
+    }
+  };
+
+  window.pmDecideProdEdit = async function (rowId, decision) {
+    const res = await apiCall({ action: "pmDecideProductEdit", rowId, decision });
+    alert(res.message || res.error || "Done");
+    window.pmOpenProductApprovalsModal();
+  };
+
+  // ==================== 3. MANAGER: COD MANAGEMENT & AUTO-DEBIT ====================
+  let codCache = { codOrders: [], riders: [], sellers: [], riderDebits: [], sellerDebits: [] };
+
+  window.pmOpenCodManagementModal = async function () {
+    const bodyEl = openModalShell("pm-cod-modal", "💵 COD Management & Auto-Debit");
+    try {
+      const data = await apiCall({ action: "pmGetCodManagement" });
+      if (!data.ok) {
+        bodyEl.innerHTML = `<p style="color:#dc2626;">${esc(data.error || "Failed to load COD orders")}</p>`;
+        return;
+      }
+      codCache = data;
+      renderCodView(bodyEl, "ORDERS");
+    } catch (err) {
+      bodyEl.innerHTML = `<p style="color:#dc2626;">Error: ${esc(err.message)}</p>`;
+    }
+  };
+
+  function renderCodView(container, tab) {
+    const tabBtn = (key, label) =>
+      `<button type="button" onclick="window.pmSwitchCodTab('${key}')" style="border:none;border-radius:999px;padding:7px 14px;font-weight:800;font-size:12px;cursor:pointer;background:${tab === key ? "#801830" : "#f1f5f9"};color:${tab === key ? "#fff" : "#334155"};">${label}</button>`;
+
+    let html = `<div style="display:flex;gap:8px;margin-bottom:12px;">` +
+      tabBtn("ORDERS", `COD Orders (${codCache.codOrders.length})`) +
+      tabBtn("LEDGER", "Auto-Debit Balances") +
+      `</div>`;
+
+    if (tab === "LEDGER") {
+      const rRows = codCache.riderDebits || [];
+      const sRows = codCache.sellerDebits || [];
+      html += `<div style="font-weight:800;color:#801830;margin:8px 0 6px;">🛵 Auto-Debited from Rider Payouts</div>`;
+      html += rRows.length
+        ? rRows.map((x) => `<div style="display:flex;justify-content:space-between;padding:8px 12px;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:6px;"><span><b>${esc(x.name)}</b> (${x.orders} orders)</span><span style="color:#dc2626;font-weight:800;">- ₹${x.totalDebited}</span></div>`).join("")
+        : `<p style="color:#64748b;font-size:12px;">No COD debits assigned to riders yet.</p>`;
+
+      html += `<div style="font-weight:800;color:#0D9488;margin:14px 0 6px;">🏪 Auto-Debited from Seller Accounts</div>`;
+      html += sRows.length
+        ? sRows.map((x) => `<div style="display:flex;justify-content:space-between;padding:8px 12px;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:6px;"><span><b>${esc(x.name)}</b> (${x.orders} orders)</span><span style="color:#dc2626;font-weight:800;">- ₹${x.totalDebited}</span></div>`).join("")
+        : `<p style="color:#64748b;font-size:12px;">No COD debits assigned to sellers yet.</p>`;
+
+      container.innerHTML = html;
+      return;
+    }
+
+    if (!codCache.codOrders.length) {
+      container.innerHTML = html + `<p style="color:#64748b;">No COD orders found in Orders sheet.</p>`;
+      return;
+    }
+
+    html += codCache.codOrders.map((o, idx) => {
+      const curType = (o.ledger && o.ledger.holderType) || "RIDER";
+      const curId = (o.ledger && o.ledger.holderId) || "";
+      const badge = o.ledger
+        ? `<div style="margin-top:4px;font-size:11.5px;font-weight:800;color:${o.ledger.holderType === "MANAGER" ? "#166534" : "#b91c1c"};">✓ ${esc(o.ledger.notes)} (${esc(o.ledger.holderName)})</div>`
+        : `<div style="margin-top:4px;font-size:11.5px;color:#d97706;font-weight:700;">⏳ Cash holder not assigned yet</div>`;
+
+      return `
+        <div style="border:1px solid #e2e8f0;border-radius:16px;padding:12px;margin-bottom:10px;background:#fafafa;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-weight:800;color:#0f172a;">Order #${esc(o.orderId)}</span>
+            <span style="background:#801830;color:#fff;padding:3px 10px;border-radius:999px;font-weight:800;font-size:12px;">₹${o.amount}</span>
+          </div>
+          <div style="font-size:11.5px;color:#475569;margin-top:3px;">
+            🏪 ${esc(o.shop || "—")} • 👤 ${esc(o.customer || "Customer")} • Status: ${esc(o.status || "—")}
+          </div>
+          ${badge}
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px;">
+            <select id="pm-cod-type-${idx}" onchange="window.pmUpdateCodTargets(${idx})" style="padding:7px 10px;border-radius:999px;border:1px solid #cbd5e1;font-size:12px;">
+              <option value="RIDER" ${curType === "RIDER" ? "selected" : ""}>🛵 Taken by Rider (Debit Payout)</option>
+              <option value="SELLER" ${curType === "SELLER" ? "selected" : ""}>🏪 Taken by Seller (Debit Account)</option>
+              <option value="MANAGER" ${curType === "MANAGER" ? "selected" : ""}>💼 Received by Manager (No Debit)</option>
+            </select>
+            <select id="pm-cod-target-${idx}" data-cur="${esc(curId)}" style="padding:7px 10px;border-radius:999px;border:1px solid #cbd5e1;font-size:12px;"></select>
+          </div>
+          <div style="margin-top:8px;text-align:right;">
+            <button type="button" onclick="window.pmConfirmCodHolder(${idx},'${esc(o.orderId)}',${Number(o.amount)})" style="border:none;border-radius:9999px;padding:7px 15px;background:linear-gradient(135deg,#801830,#0D9488);color:#fff;font-weight:800;font-size:12px;cursor:pointer;">
+              Confirm & Auto-Debit
+            </button>
+          </div>
+        </div>`;
+    }).join("");
+
+    container.innerHTML = html;
+    codCache.codOrders.forEach((_, idx) => window.pmUpdateCodTargets(idx));
+  }
+
+  window.pmSwitchCodTab = function (tab) {
+    const bodyEl = document.getElementById("pm-cod-modal-body");
+    if (bodyEl) renderCodView(bodyEl, tab);
+  };
+
+  window.pmUpdateCodTargets = function (idx) {
+    const typeEl = document.getElementById("pm-cod-type-" + idx);
+    const targetEl = document.getElementById("pm-cod-target-" + idx);
+    if (!typeEl || !targetEl) return;
+    const type = typeEl.value;
+    const cur = targetEl.getAttribute("data-cur") || "";
+
+    if (type === "MANAGER") {
+      targetEl.innerHTML = `<option value="MANAGER">Pranam Mithila Manager</option>`;
+      return;
+    }
+    const list = type === "RIDER" ? (codCache.riders || []) : (codCache.sellers || []);
+    targetEl.innerHTML =
+      `<option value="">-- Choose ${type === "RIDER" ? "Rider" : "Seller"} --</option>` +
+      list.map((item) => `<option value="${esc(item.id)}" data-name="${esc(item.name)}" ${item.id === cur ? "selected" : ""}>${esc(item.name)}</option>`).join("");
+  };
+
+  window.pmConfirmCodHolder = async function (idx, orderId, amount) {
+    const type = document.getElementById("pm-cod-type-" + idx).value;
+    const targetEl = document.getElementById("pm-cod-target-" + idx);
+    const opt = targetEl.options[targetEl.selectedIndex];
+    const holderId = targetEl.value;
+    const holderName = (opt && opt.getAttribute("data-name")) || (opt ? opt.textContent : type);
+
+    if (type !== "MANAGER" && !holderId) {
+      return alert("Please choose which " + (type === "RIDER" ? "Rider" : "Seller") + " took the cash.");
+    }
+
+    const res = await apiCall({
+      action: "pmAssignCodHolder",
+      orderId,
+      amount,
+      holderType: type,
+      holderId,
+      holderName
+    });
+    alert(res.message || res.error || "Updated");
+    window.pmOpenCodManagementModal();
+  };
+
+  // ==================== INJECT PILLS INTO HAMBURGER DRAWER ====================
+  function injectDrawerPills() {
+    const drawer = document.getElementById("drawer") || document.querySelector("aside, nav");
+    if (!drawer) return;
+
+    const sess = detectPortalSession();
+    if (sess.role === "RIDER") return; // Riders do not see product editor or COD admin controls
+
+    if (!document.getElementById("pm-pill-stock-editor")) {
+      drawer.appendChild(
+        makePillBtn(
+          "pm-pill-stock-editor",
+          "📦 Stock & Edit Products",
+          "rgba(128,24,48,0.10)",
+          "#801830",
+          () => window.pmOpenProductEditorModal()
+        )
+      );
+    }
+
+    if (sess.role === "MANAGER") {
+      if (!document.getElementById("pm-pill-prod-approvals")) {
+        drawer.appendChild(
+          makePillBtn(
+            "pm-pill-prod-approvals",
+            "✅ Seller Edit Approvals",
+            "rgba(13,148,136,0.12)",
+            "#0D9488",
+            () => window.pmOpenProductApprovalsModal()
+          )
+        );
+      }
+      if (!document.getElementById("pm-pill-cod-mgmt")) {
+        drawer.appendChild(
+          makePillBtn(
+            "pm-pill-cod-mgmt",
+            "💵 COD Management",
+            "linear-gradient(135deg,rgba(128,24,48,0.14),rgba(13,148,136,0.14))",
+            "#801830",
+            () => window.pmOpenCodManagementModal()
+          )
+        );
+      }
+    }
+  }
+
+  injectDrawerPills();
+  let t = null;
+  new MutationObserver(() => {
+    if (t) return;
+    t = setTimeout(() => {
+      t = null;
+      injectDrawerPills();
+    }, 300);
+  }).observe(document.body, { childList: true, subtree: true });
+})();
+</script>
 </body>
 </html>
