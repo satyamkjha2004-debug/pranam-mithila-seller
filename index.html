@@ -2765,5 +2765,337 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
   }).observe(document.body, { childList: true, subtree: true });
 })();
 </script>
+<!-- ==================== ADD PRODUCT & VARIANTS PILL (SELLER & MANAGER) ==================== -->
+<script>
+(function () {
+  const SIZE_UNITS = [
+    "gm", "kg", "litre", "ml", "inches",
+    "pcs", "pack", "plate", "cup", "box", "dozen", "bottle", "pouch", "cm", "ft", "size"
+  ];
+
+  function getScriptUrl() {
+    if (window.SCRIPT_URL) return window.SCRIPT_URL;
+    if (window.API_URL) return window.API_URL;
+    const saved = localStorage.getItem("pm_script_url");
+    if (saved) return saved;
+    for (const s of document.querySelectorAll("script")) {
+      const m = (s.textContent || "").match(/https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec/);
+      if (m) return m[0];
+    }
+    return "";
+  }
+
+  function esc(str) {
+    return String(str || "").replace(/[&<>"']/g, (m) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[m]));
+  }
+
+  function detectSession() {
+    let role = "";
+    let actorName = "";
+    let shopName = "";
+    for (let i = 0; i < localStorage.length; i++) {
+      const val = String(localStorage.getItem(localStorage.key(i)) || "");
+      const up = val.toUpperCase();
+      if (up.includes("MANAGER") && !role) role = "MANAGER";
+      else if (up.includes("SELLER") && !role) role = "SELLER";
+      else if (up.includes("RIDER") && !role) role = "RIDER";
+      try {
+        const p = JSON.parse(val);
+        if (p && typeof p === "object") {
+          if (p.role) role = String(p.role).toUpperCase();
+          if (p.shopName) shopName = String(p.shopName);
+          if (p.name || p.username) actorName = String(p.name || p.username);
+        }
+      } catch (_) {}
+    }
+    const drawer = document.getElementById("drawer") || document.querySelector("aside, nav");
+    const dText = (drawer ? drawer.textContent : "").toLowerCase();
+    if (/promo|onboarding|settings|cod\s*management|website\s*on/i.test(dText)) role = "MANAGER";
+    else if (/product|shop|order/i.test(dText) && role !== "MANAGER" && role !== "RIDER") role = "SELLER";
+    return { role: role || "SELLER", actorName: actorName || "Partner", shopName };
+  }
+
+  async function api(payload) {
+    const url = getScriptUrl();
+    if (!url) throw new Error("Apps Script URL not found.");
+    const res = await fetch(url, { method: "POST", body: JSON.stringify(payload) });
+    return await res.json();
+  }
+
+  let builderMeta = { shops: [], categories: [], pendingRequests: [] };
+  let variantRows = [];
+
+  function makeVariantRowHtml(v, idx) {
+    const unitPills = SIZE_UNITS.map((u) => `
+      <button type="button" onclick="window.pmPickVarUnit(${idx},'${u}')"
+        style="border:1px solid ${v.unit === u ? "#801830" : "#cbd5e1"};border-radius:999px;padding:4px 10px;
+        background:${v.unit === u ? "#801830" : "#fff"};color:${v.unit === u ? "#fff" : "#334155"};
+        font-size:11.5px;font-weight:700;cursor:pointer;">${u}</button>`).join("");
+
+    return `
+      <div style="border:1px solid #e2e8f0;border-radius:16px;padding:11px;margin-bottom:9px;background:#fafafa;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <span style="font-weight:800;font-size:12.5px;color:#801830;">Variety #${idx + 1} ${v.value ? "• " + esc(v.value) + " " + esc(v.unit) : ""}</span>
+          ${variantRows.length > 1 ? `<button type="button" onclick="window.pmRemoveVarRow(${idx})" style="border:none;background:#fee2e2;color:#991b1b;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700;cursor:pointer;">Remove</button>` : ""}
+        </div>
+
+        <div style="display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center;margin-bottom:8px;">
+          <button type="button" onclick="window.pmToggleUnitTray(${idx})"
+            style="border:1px solid #0D9488;border-radius:999px;padding:8px 13px;background:rgba(13,148,136,0.12);
+            color:#0D9488;font-weight:800;font-size:12.5px;cursor:pointer;white-space:nowrap;">
+            📏 Size: ${esc(v.unit || "gm")} ▾
+          </button>
+          <input type="text" value="${esc(v.value)}" oninput="window.pmUpdateVarField(${idx},'value',this.value)"
+            placeholder="Enter value (e.g. 250, 1, 9, Large)"
+            style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />
+        </div>
+
+        <div id="pm-unit-tray-${idx}" style="display:${v.trayOpen ? "flex" : "none"};flex-wrap:wrap;gap:5px;padding:8px;margin-bottom:8px;border-radius:14px;background:#fff;border:1px solid #e2e8f0;">
+          ${unitPills}
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div>
+            <label style="font-size:11px;font-weight:700;color:#475569;">Selling Price (₹) *</label>
+            <input type="number" value="${esc(v.price)}" oninput="window.pmUpdateVarField(${idx},'price',this.value)"
+              placeholder="e.g. 99"
+              style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />
+          </div>
+          <div>
+            <label style="font-size:11px;font-weight:700;color:#475569;">Cost Price / CP (₹, optional)</label>
+            <input type="number" value="${esc(v.cp)}" oninput="window.pmUpdateVarField(${idx},'cp',this.value)"
+              placeholder="e.g. 80"
+              style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function renderVariantRows() {
+    const host = document.getElementById("pm-var-rows-host");
+    if (!host) return;
+    host.innerHTML = variantRows.map(makeVariantRowHtml).join("");
+  }
+
+  window.pmToggleUnitTray = function (idx) {
+    variantRows[idx].trayOpen = !variantRows[idx].trayOpen;
+    renderVariantRows();
+  };
+
+  window.pmPickVarUnit = function (idx, unit) {
+    variantRows[idx].unit = unit;
+    variantRows[idx].trayOpen = false;
+    renderVariantRows();
+  };
+
+  window.pmUpdateVarField = function (idx, field, val) {
+    variantRows[idx][field] = val;
+  };
+
+  window.pmAddVarRow = function () {
+    const prevUnit = variantRows.length ? variantRows[variantRows.length - 1].unit : "gm";
+    variantRows.push({ unit: prevUnit, value: "", price: "", cp: "", trayOpen: false });
+    renderVariantRows();
+  };
+
+  window.pmRemoveVarRow = function (idx) {
+    variantRows.splice(idx, 1);
+    renderVariantRows();
+  };
+
+  window.pmOpenVariantBuilderModal = async function (activeTab) {
+    const sess = detectSession();
+    const isManager = sess.role === "MANAGER";
+    const tab = activeTab || "ADD";
+
+    const old = document.getElementById("pm-var-builder-modal");
+    if (old) old.remove();
+
+    const modal = document.createElement("div");
+    modal.id = "pm-var-builder-modal";
+    modal.style.cssText =
+      "position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:99998;" +
+      "display:flex;align-items:center;justify-content:center;padding:14px;";
+    modal.innerHTML =
+      `<div style="background:#fff;border-radius:24px;max-width:600px;width:100%;max-height:89vh;overflow:auto;padding:18px;box-shadow:0 22px 55px rgba(0,0,0,0.28);">` +
+      `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">` +
+      `<h3 style="margin:0;color:#801830;font-size:17px;">🧩 Add Product & Variants</h3>` +
+      `<button type="button" id="pm-var-close" style="border:none;background:#f1f5f9;border-radius:999px;padding:6px 12px;font-weight:800;cursor:pointer;">✕</button>` +
+      `</div><div id="pm-var-modal-body" style="font-size:13px;color:#334155;">Loading...</div></div>`;
+    document.body.appendChild(modal);
+    document.getElementById("pm-var-close").onclick = () => modal.remove();
+
+    try {
+      const data = await api({ action: "pmGetVariantBuilderMeta", actorRole: sess.role });
+      if (data && data.ok) builderMeta = data;
+    } catch (_) {}
+
+    const bodyEl = document.getElementById("pm-var-modal-body");
+    const pendingCount = (builderMeta.pendingRequests || []).length;
+
+    let topTabs = "";
+    if (isManager) {
+      topTabs = `
+        <div style="display:flex;gap:8px;margin-bottom:12px;">
+          <button type="button" onclick="window.pmOpenVariantBuilderModal('ADD')" style="border:none;border-radius:999px;padding:7px 14px;font-weight:800;font-size:12px;cursor:pointer;background:${tab === "ADD" ? "#801830" : "#f1f5f9"};color:${tab === "ADD" ? "#fff" : "#334155"};">+ Add Product / Variants</button>
+          <button type="button" onclick="window.pmOpenVariantBuilderModal('APPROVE')" style="border:none;border-radius:999px;padding:7px 14px;font-weight:800;font-size:12px;cursor:pointer;background:${tab === "APPROVE" ? "#0D9488" : "#f1f5f9"};color:${tab === "APPROVE" ? "#fff" : "#334155"};">✅ Seller Requests (${pendingCount})</button>
+        </div>`;
+    }
+
+    if (isManager && tab === "APPROVE") {
+      const list = builderMeta.pendingRequests || [];
+      bodyEl.innerHTML = topTabs + (list.length
+        ? list.map((r) => `
+          <div style="border:1px solid #e2e8f0;border-radius:16px;padding:12px;margin-bottom:10px;">
+            <div style="font-weight:800;color:#0f172a;">${esc(r.baseName)}
+              <span style="background:#f1f5f9;color:#801830;padding:2px 8px;border-radius:999px;font-size:11px;">${esc(r.shopName)}</span>
+            </div>
+            <div style="font-size:11.5px;color:#64748b;margin:4px 0;">By: ${esc(r.requestedBy)} • Category: ${esc(r.category || "—")}</div>
+            <div style="margin:6px 0;display:flex;flex-wrap:wrap;gap:5px;">
+              ${(r.variants || []).map((v) => `<span style="background:rgba(13,148,136,0.12);color:#0D9488;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:800;">${esc(v.value)} ${esc(v.unit)} — ₹${v.price}</span>`).join("")}
+            </div>
+            <div style="display:flex;gap:8px;margin-top:8px;">
+              <button type="button" onclick="window.pmDecideVarReq(${Number(r.rowId)},'APPROVE')" style="border:none;border-radius:999px;padding:6px 14px;background:#0D9488;color:#fff;font-weight:800;font-size:12px;cursor:pointer;">✓ Approve & Go Live</button>
+              <button type="button" onclick="window.pmDecideVarReq(${Number(r.rowId)},'REJECT')" style="border:none;border-radius:999px;padding:6px 14px;background:#fee2e2;color:#991b1b;font-weight:800;font-size:12px;cursor:pointer;">✕ Reject</button>
+            </div>
+          </div>`).join("")
+        : `<p style="color:#64748b;">No pending seller product/variant requests.</p>`);
+      return;
+    }
+
+    variantRows = [
+      { unit: "gm", value: "", price: "", cp: "", trayOpen: false }
+    ];
+
+    const shopOpts = (builderMeta.shops || []).map((s) =>
+      `<option value="${esc(s.name)}" ${sess.shopName && s.name.toLowerCase() === sess.shopName.toLowerCase() ? "selected" : ""}>${esc(s.name)}</option>`
+    ).join("");
+
+    const catOpts = (builderMeta.categories || []).map((c) =>
+      `<option value="${esc(c.name)}">${esc(c.name)}</option>`
+    ).join("");
+
+    bodyEl.innerHTML = `
+      ${topTabs}
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+        <div>
+          <label style="font-size:11.5px;font-weight:700;color:#475569;">Shop *</label>
+          <select id="pm-vb-shop" style="width:100%;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;">
+            <option value="">-- Select Shop --</option>${shopOpts}
+          </select>
+        </div>
+        <div>
+          <label style="font-size:11.5px;font-weight:700;color:#475569;">Category</label>
+          <select id="pm-vb-cat" style="width:100%;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;">
+            <option value="">-- Select Category --</option>${catOpts}
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-bottom:8px;">
+        <label style="font-size:11.5px;font-weight:700;color:#475569;">Product Name *</label>
+        <input id="pm-vb-name" placeholder="e.g. Cheese Pizza, Basmati Rice, Paneer" style="width:100%;box-sizing:border-box;padding:8px 13px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />
+      </div>
+
+      <div style="margin-bottom:8px;">
+        <label style="font-size:11.5px;font-weight:700;color:#475569;">Image URL</label>
+        <input id="pm-vb-img" placeholder="https://www.pranammithila.store/images/..." style="width:100%;box-sizing:border-box;padding:8px 13px;border-radius:999px;border:1px solid #cbd5e1;font-size:12.5px;" />
+      </div>
+
+      <div style="margin-bottom:10px;">
+        <label style="font-size:11.5px;font-weight:700;color:#475569;">Description</label>
+        <textarea id="pm-vb-desc" rows="2" placeholder="Freshly prepared..." style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:14px;border:1px solid #cbd5e1;font-size:12.5px;"></textarea>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 8px;">
+        <span style="font-weight:800;color:#0f172a;font-size:13.5px;">Sizes & Varieties (Blinkit Style)</span>
+        <button type="button" onclick="window.pmAddVarRow()" style="border:none;border-radius:999px;padding:6px 13px;background:rgba(13,148,136,0.14);color:#0D9488;font-weight:800;font-size:12px;cursor:pointer;">+ Add Another Variety</button>
+      </div>
+
+      <div id="pm-var-rows-host"></div>
+
+      <div style="margin-top:12px;text-align:right;">
+        <button type="button" onclick="window.pmSubmitVariantProduct()" style="border:none;border-radius:9999px;padding:10px 22px;background:linear-gradient(135deg,#801830,#0D9488);color:#fff;font-weight:800;font-size:13px;cursor:pointer;">
+          ${isManager ? "💾 Save Product & Varieties Live" : "📤 Submit for Manager Approval"}
+        </button>
+      </div>`;
+
+    renderVariantRows();
+  };
+
+  window.pmSubmitVariantProduct = async function () {
+    const sess = detectSession();
+    const shopName = document.getElementById("pm-vb-shop").value.trim() || sess.shopName;
+    const category = document.getElementById("pm-vb-cat").value.trim();
+    const baseName = document.getElementById("pm-vb-name").value.trim();
+    const image = document.getElementById("pm-vb-img").value.trim();
+    const description = document.getElementById("pm-vb-desc").value.trim();
+
+    if (!shopName) return alert("Please select a Shop.");
+    if (!baseName) return alert("Please enter Product Name.");
+
+    const cleanVars = variantRows
+      .filter((v) => Number(v.price) > 0 && (String(v.value || "").trim() || v.unit))
+      .map((v) => ({
+        unit: v.unit || "gm",
+        value: String(v.value || "").trim(),
+        price: Number(v.price),
+        cp: v.cp !== "" ? Number(v.cp) : ""
+      }));
+
+    if (!cleanVars.length) return alert("Enter at least one variety with Size value and Price > 0.");
+
+    const res = await api({
+      action: "pmSaveProductWithVariants",
+      actorRole: sess.role,
+      actorName: sess.actorName,
+      shopName,
+      category,
+      baseName,
+      image,
+      description,
+      variants: cleanVars
+    });
+
+    alert(res.message || res.error || "Saved");
+    if (res.ok) document.getElementById("pm-var-builder-modal").remove();
+  };
+
+  window.pmDecideVarReq = async function (rowId, decision) {
+    const res = await api({ action: "pmDecideVariantRequest", rowId, decision });
+    alert(res.message || res.error || "Done");
+    window.pmOpenVariantBuilderModal("APPROVE");
+  };
+
+  function injectVariantPill() {
+    const drawer = document.getElementById("drawer") || document.querySelector("aside, nav");
+    if (!drawer || document.getElementById("pm-pill-add-variants")) return;
+    const sess = detectSession();
+    if (sess.role === "RIDER") return;
+
+    const btn = document.createElement("button");
+    btn.id = "pm-pill-add-variants";
+    btn.type = "button";
+    btn.textContent = "🧩 Add Product & Variants";
+    btn.style.cssText =
+      "display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:11px 16px;" +
+      "margin:5px 0;border:none;border-radius:9999px;" +
+      "background:linear-gradient(135deg,rgba(128,24,48,0.12),rgba(13,148,136,0.14));" +
+      "color:#801830;font-weight:800;font-size:13px;cursor:pointer;backdrop-filter:blur(8px);" +
+      "box-shadow:0 3px 10px rgba(0,0,0,0.06);";
+    btn.onclick = () => window.pmOpenVariantBuilderModal("ADD");
+    drawer.appendChild(btn);
+  }
+
+  injectVariantPill();
+  let t = null;
+  new MutationObserver(() => {
+    if (t) return;
+    t = setTimeout(() => { t = null; injectVariantPill(); }, 300);
+  }).observe(document.body, { childList: true, subtree: true });
+})();
+</script>
 </body>
 </html>
