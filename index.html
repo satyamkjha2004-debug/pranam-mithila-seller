@@ -1947,381 +1947,17 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
   };
 })();
 </script>
-<!-- ==================== PRANAM MITHILA PORTAL ADD-ONS (UNIFIED & SAFE) ==================== -->
+<!-- ==================== PRANAM MITHILA ALL-IN-ONE ADD-ONS (STRICT ROLE & SHOP LOCK) ==================== -->
 <script>
 (function () {
   const JOIN_FORM_URL =
     "https://docs.google.com/forms/d/e/1FAIpQLScyXxoX5xxPZMUHA5_mRDvFeim5sVo0Iw2oTyNTtSdQHeaYqg/viewform?usp=publish-editor";
 
-  function getScriptUrl() {
-    if (window.SCRIPT_URL) return window.SCRIPT_URL;
-    if (window.API_URL) return window.API_URL;
-    const saved = localStorage.getItem("pm_script_url");
-    if (saved) return saved;
-    const scripts = Array.from(document.querySelectorAll("script"));
-    for (const s of scripts) {
-      const m = (s.textContent || "").match(/https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec/);
-      if (m) return m[0];
-    }
-    return "";
-  }
+  const SIZE_UNITS = [
+    "gm", "kg", "litre", "ml", "inches",
+    "pcs", "pack", "plate", "cup", "box", "dozen", "bottle", "pouch", "cm", "ft", "size"
+  ];
 
-  function esc(str) {
-    return String(str || "").replace(/[&<>"']/g, (m) => ({
-      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-    }[m]));
-  }
-
-  // 1. Compact pill button below "Sign In"
-  function injectSellerPill() {
-    if (document.getElementById("pm-join-partner-pill")) return;
-    const buttons = Array.from(document.querySelectorAll("button, input[type='submit']"));
-    const signInBtn = buttons.find((el) =>
-      /sign\s*in/i.test((el.textContent || el.value || "").trim())
-    );
-    if (!signInBtn) return;
-
-    const wrap = document.createElement("div");
-    wrap.id = "pm-join-partner-wrap";
-    wrap.style.cssText = "display:flex;justify-content:center;align-items:center;width:100%;margin-top:11px;";
-
-    const pill = document.createElement("a");
-    pill.id = "pm-join-partner-pill";
-    pill.href = JOIN_FORM_URL;
-    pill.target = "_blank";
-    pill.rel = "noopener noreferrer";
-    pill.textContent = "Seller on Pranam Mithila";
-    pill.style.cssText =
-      "display:inline-flex;align-items:center;justify-content:center;padding:5px 15px;" +
-      "border-radius:9999px;font-size:11.5px;font-weight:700;letter-spacing:0.2px;" +
-      "text-decoration:none;color:#801830;background:rgba(255,255,255,0.72);" +
-      "backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);" +
-      "border:1px solid rgba(128,24,48,0.24);box-shadow:0 3px 10px rgba(128,24,48,0.08);";
-
-    wrap.appendChild(pill);
-    signInBtn.insertAdjacentElement("afterend", wrap);
-  }
-
-  // 2. Seller Phone Ringtone
-  let ringTimer = null;
-  let audioCtx = null;
-
-  function playRingBurst() {
-    try {
-      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === "suspended") audioCtx.resume();
-      const now = audioCtx.currentTime;
-      [0, 0.22].forEach((offset) => {
-        const osc1 = audioCtx.createOscillator();
-        const osc2 = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc1.frequency.setValueAtTime(440, now + offset);
-        osc2.frequency.setValueAtTime(480, now + offset);
-        gain.gain.setValueAtTime(0.28, now + offset);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.18);
-        osc1.connect(gain);
-        osc2.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc1.start(now + offset);
-        osc2.start(now + offset);
-        osc1.stop(now + offset + 0.19);
-        osc2.stop(now + offset + 0.19);
-      });
-      if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
-    } catch (_) {}
-  }
-
-  window.pmStartSellerRing = function (orderId) {
-    if (ringTimer) return;
-    playRingBurst();
-    ringTimer = setInterval(playRingBurst, 1800);
-    if (!document.getElementById("pm-seller-ring-banner")) {
-      const banner = document.createElement("div");
-      banner.id = "pm-seller-ring-banner";
-      banner.style.cssText =
-        "position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99999;" +
-        "background:linear-gradient(135deg,#801830,#0D9488);color:#fff;padding:12px 20px;" +
-        "border-radius:9999px;font-weight:800;font-size:13.5px;box-shadow:0 12px 30px rgba(0,0,0,0.28);" +
-        "display:flex;align-items:center;gap:12px;cursor:pointer;";
-      banner.innerHTML =
-        `<span>🔔 New Order ${orderId ? "#" + esc(orderId) : ""}! Tap to Accept</span>` +
-        `<span style="background:#fff;color:#801830;padding:4px 12px;border-radius:999px;font-size:12px;">Stop Ring</span>`;
-      banner.onclick = function () {
-        window.pmStopSellerRing();
-        if (orderId) localStorage.setItem("pm_ack_" + orderId, "1");
-      };
-      document.body.appendChild(banner);
-    }
-  };
-
-  window.pmStopSellerRing = function () {
-    if (ringTimer) { clearInterval(ringTimer); ringTimer = null; }
-    const b = document.getElementById("pm-seller-ring-banner");
-    if (b) b.remove();
-  };
-
-  // 3. Manager Hamburger: Onboarding Approvals
-  function injectManagerOnboardingMenu() {
-    const drawer = document.getElementById("drawer") || document.querySelector("aside, nav");
-    if (!drawer || document.getElementById("pm-nav-onboarding")) return;
-    const item = document.createElement("button");
-    item.id = "pm-nav-onboarding";
-    item.type = "button";
-    item.textContent = "📝 Onboarding Approvals";
-    item.style.cssText =
-      "display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:11px 16px;" +
-      "margin:4px 0;border:none;border-radius:9999px;background:rgba(13,148,136,0.12);" +
-      "color:#0D9488;font-weight:800;font-size:13.5px;cursor:pointer;";
-    item.onclick = () => window.pmOpenOnboardingModal();
-    drawer.appendChild(item);
-  }
-
-  window.pmOpenOnboardingModal = async function () {
-    let modal = document.getElementById("pm-onboarding-modal");
-    if (!modal) {
-      modal = document.createElement("div");
-      modal.id = "pm-onboarding-modal";
-      modal.style.cssText =
-        "position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:99998;" +
-        "display:flex;align-items:center;justify-content:center;padding:16px;";
-      modal.innerHTML =
-        `<div style="background:#fff;border-radius:24px;max-width:540px;width:100%;max-height:85vh;overflow:auto;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,0.25);">` +
-        `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">` +
-        `<h3 style="margin:0;color:#801830;font-size:18px;">📝 Form Onboarding Requests</h3>` +
-        `<button id="pm-close-onb" type="button" style="border:none;background:#f1f5f9;border-radius:999px;padding:6px 12px;font-weight:700;cursor:pointer;">✕</button>` +
-        `</div><div id="pm-onb-list" style="font-size:13.5px;color:#334155;">Loading...</div></div>`;
-      document.body.appendChild(modal);
-      document.getElementById("pm-close-onb").onclick = () => modal.remove();
-    }
-
-    const scriptUrl = getScriptUrl();
-    if (!scriptUrl) {
-      document.getElementById("pm-onb-list").innerHTML = "<p>Apps Script URL not found.</p>";
-      return;
-    }
-
-    try {
-      const res = await fetch(scriptUrl, {
-        method: "POST",
-        body: JSON.stringify({ action: "getOnboardingRequests" })
-      });
-      const data = await res.json();
-      const rows = data.requests || [];
-      if (!rows.length) {
-        document.getElementById("pm-onb-list").innerHTML =
-          `<p style="color:#64748b;">No pending Google Form applications right now.</p>`;
-        return;
-      }
-      document.getElementById("pm-onb-list").innerHTML = rows.map((r) => `
-        <div style="border:1px solid #e2e8f0;border-radius:16px;padding:12px;margin-bottom:10px;">
-          <div style="font-weight:800;color:#0f172a;">${esc(r.name)}
-            <span style="background:#f1f5f9;color:#801830;padding:2px 9px;border-radius:999px;font-size:11px;">${esc(r.role)}</span>
-          </div>
-          <div style="font-size:12.5px;color:#475569;margin:4px 0;">📞 ${esc(r.phone)} ${r.shopName ? "• 🏪 " + esc(r.shopName) : ""}</div>
-          <div style="font-size:12px;color:#64748b;margin-bottom:8px;">📍 ${esc(r.address || "Singhiya")}</div>
-          <div style="display:flex;gap:8px;">
-            <button type="button" onclick="window.pmDecideOnboarding(${Number(r.rowId)},'APPROVE')" style="border:none;border-radius:999px;padding:6px 14px;background:#0D9488;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">✓ Approve & Create ID</button>
-            <button type="button" onclick="window.pmDecideOnboarding(${Number(r.rowId)},'REJECT')" style="border:none;border-radius:999px;padding:6px 14px;background:#fee2e2;color:#991b1b;font-weight:700;font-size:12px;cursor:pointer;">✕ Reject</button>
-          </div>
-        </div>`).join("");
-    } catch (err) {
-      document.getElementById("pm-onb-list").innerHTML = `<p style="color:#dc2626;">Error: ${esc(err.message)}</p>`;
-    }
-  };
-
-  window.pmDecideOnboarding = async function (rowId, decision) {
-    const scriptUrl = getScriptUrl();
-    const res = await fetch(scriptUrl, {
-      method: "POST",
-      body: JSON.stringify({ action: "decideOnboardingRequest", rowId, decision })
-    });
-    const out = await res.json();
-    if (out.ok && out.credentials) {
-      alert(`✅ Onboarded!\nRole: ${out.credentials.role}\nUsername: ${out.credentials.username}\nPassword: ${out.credentials.password}`);
-    }
-    window.pmOpenOnboardingModal();
-  };
-
-  // 4. Rider Self-Unlock Customer Phone
-  window.pmRiderUnlockCustomerPhone = async function (orderId) {
-    const riderPhone = prompt("Privacy Lock: Enter YOUR registered Rider mobile number for Order #" + orderId + ":");
-    if (!riderPhone) return;
-    const scriptUrl = getScriptUrl();
-    const res = await fetch(scriptUrl, {
-      method: "POST",
-      body: JSON.stringify({ action: "riderUnlockCustomerPhone", orderId, riderPhone: riderPhone.trim() })
-    });
-    const data = await res.json();
-    if (data.ok && data.customerPhone) {
-      window.location.href = "tel:" + data.customerPhone;
-    } else {
-      alert(data.error || "Could not unlock customer number.");
-    }
-  };
-
-  // 5. Shop & Product Wise Offers inside Manager Promo Code Section
-  let cachedMeta = { offers: [], shops: [], products: [] };
-
-  async function loadOfferMeta() {
-    const scriptUrl = getScriptUrl();
-    if (!scriptUrl) return;
-    try {
-      const res = await fetch(scriptUrl, {
-        method: "POST",
-        body: JSON.stringify({ action: "getScopedOffers" })
-      });
-      const data = await res.json();
-      if (data && data.ok) {
-        cachedMeta = data;
-        renderScopedOffersList();
-        populateTargetDropdown();
-      }
-    } catch (_) {}
-  }
-
-  function populateTargetDropdown() {
-    const scopeEl = document.getElementById("pm-offer-scope");
-    const targetWrap = document.getElementById("pm-offer-target-wrap");
-    const targetEl = document.getElementById("pm-offer-target");
-    if (!scopeEl || !targetEl || !targetWrap) return;
-    const scope = scopeEl.value;
-    if (scope === "ALL") { targetWrap.style.display = "none"; return; }
-    targetWrap.style.display = "block";
-    const list = scope === "SHOP" ? cachedMeta.shops : cachedMeta.products;
-    targetEl.innerHTML =
-      `<option value="">-- Select ${scope === "SHOP" ? "Shop" : "Product"} --</option>` +
-      list.map((item) => `<option value="${esc(item.id)}" data-name="${esc(item.name)}">${esc(item.name)}</option>`).join("");
-  }
-
-  function renderScopedOffersList() {
-    const box = document.getElementById("pm-scoped-offers-list");
-    if (!box) return;
-    if (!cachedMeta.offers.length) {
-      box.innerHTML = `<div style="font-size:12.5px;color:#64748b;">No active shop/product offers yet.</div>`;
-      return;
-    }
-    box.innerHTML = cachedMeta.offers.map((o) => `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,0.85);border:1px solid rgba(128,24,48,0.16);margin-bottom:8px;">
-        <div>
-          <div style="font-weight:800;font-size:13px;color:#801830;">${esc(o.code)}
-            <span style="background:#0D9488;color:#fff;padding:2px 8px;border-radius:999px;font-size:10.5px;margin-left:4px;">${esc(o.scope)}: ${esc(o.targetName)}</span>
-            ${o.autoApply ? `<span style="background:#fef3c7;color:#92400e;padding:2px 7px;border-radius:999px;font-size:10px;margin-left:3px;">AUTO</span>` : ""}
-          </div>
-          <div style="font-size:12px;color:#475569;margin-top:2px;">${o.discountType === "PERCENT" ? o.discountValue + "% OFF" : "₹" + o.discountValue + " OFF"} • Min ₹${o.minOrder}</div>
-        </div>
-        <button type="button" onclick="window.pmDeleteScopedOffer(${Number(o.rowId)})" style="border:none;border-radius:999px;padding:5px 11px;background:#fee2e2;color:#991b1b;font-weight:700;font-size:11.5px;cursor:pointer;">Delete</button>
-      </div>`).join("");
-  }
-
-  window.pmSaveScopedOffer = async function () {
-    const scriptUrl = getScriptUrl();
-    if (!scriptUrl) return alert("Apps Script URL missing.");
-    const scope = document.getElementById("pm-offer-scope").value;
-    const targetEl = document.getElementById("pm-offer-target");
-    const selectedOpt = targetEl && targetEl.options[targetEl.selectedIndex];
-    const targetId = scope === "ALL" ? "" : targetEl.value;
-    const targetName = scope === "ALL" ? "All Store" : (selectedOpt ? selectedOpt.getAttribute("data-name") : "");
-    if (scope !== "ALL" && !targetId) return alert("Please select a " + (scope === "SHOP" ? "Shop" : "Product") + ".");
-
-    const payload = {
-      action: "saveScopedOffer",
-      scope,
-      targetId,
-      targetName,
-      code: document.getElementById("pm-offer-code").value.trim(),
-      discountType: document.getElementById("pm-offer-type").value,
-      discountValue: Number(document.getElementById("pm-offer-val").value || 0),
-      minOrder: Number(document.getElementById("pm-offer-min").value || 0),
-      autoApply: document.getElementById("pm-offer-auto").checked
-    };
-    if (payload.discountValue <= 0) return alert("Enter a discount value greater than 0.");
-
-    const res = await fetch(scriptUrl, { method: "POST", body: JSON.stringify(payload) });
-    const data = await res.json();
-    if (data && data.ok) {
-      document.getElementById("pm-offer-code").value = "";
-      document.getElementById("pm-offer-val").value = "";
-      loadOfferMeta();
-    }
-  };
-
-  window.pmDeleteScopedOffer = async function (rowId) {
-    const scriptUrl = getScriptUrl();
-    await fetch(scriptUrl, { method: "POST", body: JSON.stringify({ action: "deleteScopedOffer", rowId }) });
-    loadOfferMeta();
-  };
-
-  function injectIntoPromoPanel() {
-    if (document.getElementById("pm-scoped-offer-card")) return;
-    const headings = Array.from(document.querySelectorAll("h1,h2,h3,h4,.card-title,.section-title"));
-    const promoHeader = headings.find((el) => /promo\s*code/i.test(el.textContent || ""));
-    if (!promoHeader) return;
-    const hostContainer = promoHeader.closest("section, .card, main, div") || promoHeader.parentElement;
-    if (!hostContainer) return;
-
-    const card = document.createElement("div");
-    card.id = "pm-scoped-offer-card";
-    card.style.cssText =
-      "margin-top:16px;padding:16px;border-radius:20px;background:rgba(255,255,255,0.78);" +
-      "backdrop-filter:blur(10px);border:1px solid rgba(13,148,136,0.28);box-shadow:0 8px 24px rgba(15,23,42,0.06);";
-    card.innerHTML = `
-      <div style="font-weight:800;font-size:15px;color:#801830;margin-bottom:10px;">🏷️ Shop-Wise & Product-Wise Offers</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
-        <div>
-          <label style="font-size:11.5px;font-weight:700;color:#334155;">Offer Applies To</label>
-          <select id="pm-offer-scope" style="width:100%;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;">
-            <option value="SHOP">🏪 Shop-Wise Offer</option>
-            <option value="PRODUCT">🍔 Product-Wise Offer</option>
-            <option value="ALL">🛒 Entire Cart (Global)</option>
-          </select>
-        </div>
-        <div id="pm-offer-target-wrap">
-          <label style="font-size:11.5px;font-weight:700;color:#334155;">Select Shop / Product</label>
-          <select id="pm-offer-target" style="width:100%;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;"></select>
-        </div>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:8px;">
-        <input id="pm-offer-code" placeholder="Code (e.g. APNA15)" style="padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />
-        <select id="pm-offer-type" style="padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;">
-          <option value="PERCENT">% Off</option>
-          <option value="FLAT">₹ Flat Off</option>
-        </select>
-        <input id="pm-offer-val" type="number" placeholder="Value (e.g. 15)" style="padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />
-      </div>
-      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
-        <input id="pm-offer-min" type="number" placeholder="Min Order ₹ (0)" style="width:140px;padding:7px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:12.5px;" />
-        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:#0D9488;cursor:pointer;">
-          <input id="pm-offer-auto" type="checkbox" /> Auto-Apply in Cart
-        </label>
-        <button type="button" onclick="window.pmSaveScopedOffer()" style="border:none;border-radius:9999px;padding:8px 18px;background:linear-gradient(135deg,#801830,#0D9488);color:#fff;font-weight:800;font-size:12.5px;cursor:pointer;">+ Save Offer</button>
-      </div>
-      <div id="pm-scoped-offers-list"></div>`;
-
-    hostContainer.appendChild(card);
-    document.getElementById("pm-offer-scope").addEventListener("change", populateTargetDropdown);
-    loadOfferMeta();
-  }
-
-  function runInjections() {
-    injectSellerPill();
-    injectManagerOnboardingMenu();
-    injectIntoPromoPanel();
-  }
-
-  runInjections();
-  let debounceTimer = null;
-  new MutationObserver(() => {
-    if (debounceTimer) return;
-    debounceTimer = setTimeout(() => {
-      debounceTimer = null;
-      runInjections();
-    }, 250);
-  }).observe(document.body, { childList: true, subtree: true });
-})();
-</script>
-<!-- ==================== STOCK/PRODUCT EDITOR + APPROVALS + COD MANAGEMENT ==================== -->
-<script>
-(function () {
   function getScriptUrl() {
     if (window.SCRIPT_URL) return window.SCRIPT_URL;
     if (window.API_URL) return window.API_URL;
@@ -2340,41 +1976,91 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
     }[m]));
   }
 
-  function detectPortalSession() {
-    // Detect active role from storage or drawer/page signals
-    let role = "";
-    let actorName = "";
-    let shopFilter = "";
-
-    for (let i = 0; i < localStorage.length; i++) {
-      const val = String(localStorage.getItem(localStorage.key(i)) || "");
-      const up = val.toUpperCase();
-      if (up.includes("MANAGER") && !role) role = "MANAGER";
-      else if (up.includes("SELLER") && !role) role = "SELLER";
-      else if (up.includes("RIDER") && !role) role = "RIDER";
-      try {
-        const parsed = JSON.parse(val);
-        if (parsed && typeof parsed === "object") {
-          if (parsed.role) role = String(parsed.role).toUpperCase();
-          if (parsed.shopName) shopFilter = String(parsed.shopName);
-          if (parsed.name || parsed.username) actorName = String(parsed.name || parsed.username);
-        }
-      } catch (_) {}
-    }
-
-    const drawer = document.getElementById("drawer") || document.querySelector("aside, nav");
-    const drawerText = (drawer ? drawer.textContent : "").toLowerCase();
-    if (/promo|onboarding|settings|approvals|website\s*on/i.test(drawerText)) role = "MANAGER";
-    else if (/my\s*products|add\s*product|shop/i.test(drawerText) && role !== "MANAGER") role = "SELLER";
-
-    return { role: role || "SELLER", actorName: actorName || role || "Partner", shopFilter };
-  }
-
-  async function apiCall(payload) {
+  async function api(payload) {
     const url = getScriptUrl();
-    if (!url) throw new Error("Apps Script Web App URL not found.");
+    if (!url) throw new Error("Apps Script URL not found.");
     const res = await fetch(url, { method: "POST", body: JSON.stringify(payload) });
     return await res.json();
+  }
+
+  // Read native drawer text ONLY (ignores our injected pm-* pills so Sellers are never misread as Managers)
+  function getNativeDrawerText(drawer) {
+    if (!drawer) return "";
+    const clone = drawer.cloneNode(true);
+    clone.querySelectorAll("[id^='pm-']").forEach((el) => el.remove());
+    return (clone.textContent || "").replace(/\s+/g, " ").trim();
+  }
+
+  function detectSession() {
+    let role = "";
+    let username = "";
+    let userId = "";
+    let actorName = "";
+    let phone = "";
+    let shopId = "";
+    let shopName = "";
+
+    const extractObj = (obj, depth) => {
+      if (!obj || typeof obj !== "object" || depth > 3) return;
+      if (obj.role && !role) role = String(obj.role).toUpperCase();
+      if (obj.username && !username) username = String(obj.username);
+      if ((obj.userId || obj.id) && !userId) userId = String(obj.userId || obj.id);
+      if ((obj.name || obj.fullName) && !actorName) actorName = String(obj.name || obj.fullName);
+      if (obj.phone && !phone) phone = String(obj.phone);
+      if (obj.shopId && !shopId) shopId = String(obj.shopId);
+      if ((obj.shopName || obj.shop) && !shopName) shopName = String(obj.shopName || obj.shop);
+      ["user", "session", "account", "partner", "currentUser"].forEach((k) => {
+        if (obj[k] && typeof obj[k] === "object") extractObj(obj[k], depth + 1);
+      });
+    };
+
+    // 1. Check global portal state if exposed
+    [window.STATE, window.state, window.CURRENT_USER, window.currentUser, window.SESSION, window.session].forEach((g) => {
+      try { if (g && typeof g === "object") extractObj(g, 0); } catch (_) {}
+    });
+
+    // 2. Check browser storage
+    [localStorage, sessionStorage].forEach((store) => {
+      try {
+        for (let i = 0; i < store.length; i++) {
+          const val = String(store.getItem(store.key(i)) || "");
+          if (val.startsWith("{")) {
+            try { extractObj(JSON.parse(val), 0); } catch (_) {}
+          }
+        }
+      } catch (_) {}
+    });
+
+    // 3. Native Drawer Heading has highest priority (accurate immediately after switching accounts)
+    const drawer = document.getElementById("drawer") || document.querySelector("aside, nav");
+    const nativeText = getNativeDrawerText(drawer);
+    if (/\bseller\s*menu\b/i.test(nativeText) || /finance\s*\(\s*cp\s*only\s*\)/i.test(nativeText)) {
+      role = "SELLER";
+    } else if (/\brider\s*menu\b/i.test(nativeText)) {
+      role = "RIDER";
+    } else if (/\bmanager\s*menu\b/i.test(nativeText)) {
+      role = "MANAGER";
+    } else {
+      const headerText = (document.querySelector("header") || {}).textContent || "";
+      if (/\bSELLER\b/.test(headerText)) role = "SELLER";
+      else if (/\bRIDER\b/.test(headerText)) role = "RIDER";
+      else if (/\bMANAGER\b/.test(headerText)) role = "MANAGER";
+    }
+
+    const headerEl = document.querySelector("header");
+    const mainEl = document.querySelector("main") || document.body;
+    const headerHint = ((headerEl ? headerEl.textContent : "") + " " + (mainEl ? mainEl.textContent.slice(0, 600) : "")).trim();
+
+    return {
+      role: role || "NONE",
+      username,
+      userId,
+      actorName: actorName || username || role,
+      phone,
+      shopId,
+      shopName,
+      headerHint
+    };
   }
 
   function makePillBtn(id, label, bg, color, onClick) {
@@ -2400,7 +2086,7 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
       "position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:99998;" +
       "display:flex;align-items:center;justify-content:center;padding:14px;";
     modal.innerHTML =
-      `<div style="background:#fff;border-radius:24px;max-width:620px;width:100%;max-height:88vh;overflow:auto;padding:18px;box-shadow:0 22px 55px rgba(0,0,0,0.28);">` +
+      `<div style="background:#fff;border-radius:24px;max-width:620px;width:100%;max-height:89vh;overflow:auto;padding:18px;box-shadow:0 22px 55px rgba(0,0,0,0.28);">` +
       `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">` +
       `<h3 style="margin:0;color:#801830;font-size:17px;">${title}</h3>` +
       `<button type="button" id="${id}-close" style="border:none;background:#f1f5f9;border-radius:999px;padding:6px 12px;font-weight:800;cursor:pointer;">✕</button>` +
@@ -2410,35 +2096,168 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
     return document.getElementById(id + "-body");
   }
 
-  // ==================== 1. STOCK & PRODUCT EDITOR MODAL (SELLER & MANAGER) ====================
+  // ==================== 1. LOGIN PILL: "Seller on Pranam Mithila" (Google Form) ====================
+  function injectSellerPill() {
+    if (document.getElementById("pm-join-partner-pill")) return;
+    const buttons = Array.from(document.querySelectorAll("button, input[type='submit']"));
+    const signInBtn = buttons.find((el) => /sign\s*in/i.test((el.textContent || el.value || "").trim()));
+    if (!signInBtn) return;
+
+    const wrap = document.createElement("div");
+    wrap.id = "pm-join-partner-wrap";
+    wrap.style.cssText = "display:flex;justify-content:center;align-items:center;width:100%;margin-top:11px;";
+
+    const pill = document.createElement("a");
+    pill.id = "pm-join-partner-pill";
+    pill.href = JOIN_FORM_URL;
+    pill.target = "_blank";
+    pill.rel = "noopener noreferrer";
+    pill.textContent = "Seller on Pranam Mithila";
+    pill.style.cssText =
+      "display:inline-flex;align-items:center;justify-content:center;padding:5px 15px;" +
+      "border-radius:9999px;font-size:11.5px;font-weight:700;letter-spacing:0.2px;" +
+      "text-decoration:none;color:#801830;background:rgba(255,255,255,0.72);" +
+      "backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);" +
+      "border:1px solid rgba(128,24,48,0.24);box-shadow:0 3px 10px rgba(128,24,48,0.08);";
+
+    wrap.appendChild(pill);
+    signInBtn.insertAdjacentElement("afterend", wrap);
+  }
+
+  // ==================== 2. SELLER AUTO-RING & RIDER PHONE PRIVACY ====================
+  let ringTimer = null, audioCtx = null;
+  function playRingBurst() {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const now = audioCtx.currentTime;
+      [0, 0.22].forEach((offset) => {
+        const o1 = audioCtx.createOscillator(), o2 = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o1.frequency.setValueAtTime(440, now + offset);
+        o2.frequency.setValueAtTime(480, now + offset);
+        g.gain.setValueAtTime(0.28, now + offset);
+        g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.18);
+        o1.connect(g); o2.connect(g); g.connect(audioCtx.destination);
+        o1.start(now + offset); o2.start(now + offset);
+        o1.stop(now + offset + 0.19); o2.stop(now + offset + 0.19);
+      });
+      if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+    } catch (_) {}
+  }
+
+  document.addEventListener("click", () => {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    } catch (_) {}
+  }, { once: true });
+
+  window.pmStartSellerRing = function (orderId) {
+    if (ringTimer) return;
+    playRingBurst();
+    ringTimer = setInterval(playRingBurst, 1800);
+    if (!document.getElementById("pm-seller-ring-banner")) {
+      const b = document.createElement("div");
+      b.id = "pm-seller-ring-banner";
+      b.style.cssText =
+        "position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99999;" +
+        "background:linear-gradient(135deg,#801830,#0D9488);color:#fff;padding:12px 20px;" +
+        "border-radius:9999px;font-weight:800;font-size:13.5px;box-shadow:0 12px 30px rgba(0,0,0,0.28);" +
+        "display:flex;align-items:center;gap:12px;cursor:pointer;";
+      b.innerHTML =
+        `<span>🔔 New Order ${orderId ? "#" + esc(orderId) : ""}! Tap to Accept</span>` +
+        `<span style="background:#fff;color:#801830;padding:4px 12px;border-radius:999px;font-size:12px;">Stop Ring</span>`;
+      b.onclick = () => {
+        window.pmStopSellerRing();
+        if (orderId) localStorage.setItem("pm_ack_" + orderId, "1");
+      };
+      document.body.appendChild(b);
+    }
+  };
+  window.pmStopSellerRing = function () {
+    if (ringTimer) { clearInterval(ringTimer); ringTimer = null; }
+    const b = document.getElementById("pm-seller-ring-banner");
+    if (b) b.remove();
+  };
+
+  window.pmRiderUnlockCustomerPhone = async function (orderId) {
+    const riderPhone = prompt("Privacy Lock: Enter YOUR registered Rider mobile number for Order #" + orderId + ":");
+    if (!riderPhone) return;
+    const data = await api({ action: "riderUnlockCustomerPhone", orderId, riderPhone: riderPhone.trim() });
+    if (data.ok && data.customerPhone) window.location.href = "tel:" + data.customerPhone;
+    else alert(data.error || "Could not unlock customer number.");
+  };
+
+  // ==================== 3. MANAGER ONLY: GOOGLE FORM ONBOARDING APPROVALS ====================
+  window.pmOpenOnboardingModal = async function () {
+    const bodyEl = openModalShell("pm-onboarding-modal", "📝 Form Onboarding Requests");
+    try {
+      const data = await api({ action: "getOnboardingRequests" });
+      const rows = data.requests || [];
+      if (!rows.length) {
+        bodyEl.innerHTML = `<p style="color:#64748b;">No pending Google Form applications right now.</p>`;
+        return;
+      }
+      bodyEl.innerHTML = rows.map((r) => `
+        <div style="border:1px solid #e2e8f0;border-radius:16px;padding:12px;margin-bottom:10px;">
+          <div style="font-weight:800;color:#0f172a;">${esc(r.name)}
+            <span style="background:#f1f5f9;color:#801830;padding:2px 9px;border-radius:999px;font-size:11px;">${esc(r.role)}</span>
+          </div>
+          <div style="font-size:12.5px;color:#475569;margin:4px 0;">📞 ${esc(r.phone)} ${r.shopName ? "• 🏪 " + esc(r.shopName) : ""}</div>
+          <div style="font-size:12px;color:#64748b;margin-bottom:8px;">📍 ${esc(r.address || "Singhiya")}</div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" onclick="window.pmDecideOnboarding(${Number(r.rowId)},'APPROVE')" style="border:none;border-radius:999px;padding:6px 14px;background:#0D9488;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">✓ Approve & Create ID</button>
+            <button type="button" onclick="window.pmDecideOnboarding(${Number(r.rowId)},'REJECT')" style="border:none;border-radius:999px;padding:6px 14px;background:#fee2e2;color:#991b1b;font-weight:700;font-size:12px;cursor:pointer;">✕ Reject</button>
+          </div>
+        </div>`).join("");
+    } catch (err) {
+      bodyEl.innerHTML = `<p style="color:#dc2626;">Error: ${esc(err.message)}</p>`;
+    }
+  };
+
+  window.pmDecideOnboarding = async function (rowId, decision) {
+    const out = await api({ action: "decideOnboardingRequest", rowId, decision });
+    if (out.ok && out.credentials) {
+      alert(`✅ Onboarded!\nRole: ${out.credentials.role}\nUsername: ${out.credentials.username}\nPassword: ${out.credentials.password}`);
+    }
+    window.pmOpenOnboardingModal();
+  };
+
+  // ==================== 4. STOCK & PRODUCT EDITOR (LOCKED TO SELLER'S SHOP & CP-ONLY) ====================
   let cachedProducts = [];
 
   window.pmOpenProductEditorModal = async function () {
-    const sess = detectPortalSession();
+    const sess = detectSession();
     const isManager = sess.role === "MANAGER";
     const bodyEl = openModalShell(
       "pm-prod-editor-modal",
-      isManager ? "📦 Stock & Product Editor (Live)" : "📦 Stock & Product Editor (Needs Approval)"
+      isManager ? "📦 Stock & Product Editor (Live)" : "📦 My Shop Stock & Edit Products"
     );
 
     try {
-      const data = await apiCall({
+      const data = await api({
         action: "pmGetProductsAndEdits",
         actorRole: sess.role,
-        shopFilter: sess.shopFilter
+        username: sess.username,
+        userId: sess.userId,
+        actorName: sess.actorName,
+        phone: sess.phone,
+        shopId: sess.shopId,
+        shopName: sess.shopName,
+        headerHint: sess.headerHint
       });
       if (!data.ok) {
         bodyEl.innerHTML = `<p style="color:#dc2626;">${esc(data.error || "Failed to load products")}</p>`;
         return;
       }
       cachedProducts = data.products || [];
-      renderProductList(bodyEl, isManager, "");
+      renderProductList(bodyEl, isManager, "", data.lockedShop);
     } catch (err) {
       bodyEl.innerHTML = `<p style="color:#dc2626;">Error: ${esc(err.message)}</p>`;
     }
   };
 
-  function renderProductList(container, isManager, query) {
+  function renderProductList(container, isManager, query, lockedShop) {
     const q = String(query || "").trim().toLowerCase();
     const filtered = cachedProducts.filter(
       (p) => !q || p.name.toLowerCase().includes(q) || p.shop.toLowerCase().includes(q)
@@ -2446,10 +2265,10 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
 
     container.innerHTML =
       `<div style="margin-bottom:10px;">` +
-      `<input id="pm-prod-search" value="${esc(query)}" placeholder="Search product or shop..." ` +
+      `<input id="pm-prod-search" value="${esc(query)}" placeholder="Search product..." ` +
       `style="width:100%;box-sizing:border-box;padding:9px 14px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />` +
       (!isManager
-        ? `<div style="margin-top:6px;font-size:11.5px;color:#0D9488;font-weight:700;">ℹ️ Seller edits require Manager approval before going live.</div>`
+        ? `<div style="margin-top:6px;font-size:11.5px;color:#0D9488;font-weight:700;">🏪 Shop: ${esc((lockedShop && lockedShop.name) || "Your Shop")} • Edits go live after Manager approval.</div>`
         : "") +
       `</div>` +
       (filtered.length
@@ -2458,16 +2277,21 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
               <div>
                 <div style="font-weight:800;color:#0f172a;font-size:14px;">${esc(p.name)}</div>
-                <div style="font-size:11.5px;color:#64748b;">🏪 ${esc(p.shop || "Store")} • ₹${p.price}</div>
+                <div style="font-size:11.5px;color:#64748b;">🏪 ${esc(p.shop || "Store")} • ${isManager ? "SP: ₹" + p.price + " • CP: ₹" + p.cp : "Your CP: ₹" + p.cp}</div>
               </div>
               <button type="button" onclick="window.pmQuickToggleStock('${esc(p.id)}')" style="border:none;border-radius:999px;padding:5px 12px;font-weight:800;font-size:11.5px;cursor:pointer;background:${p.inStock ? "#dcfce7" : "#fee2e2"};color:${p.inStock ? "#166534" : "#991b1b"};">
                 ${p.inStock ? "● In Stock" : "○ Out of Stock"}
               </button>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
+            <div style="display:grid;grid-template-columns:${isManager ? "1fr 1fr 1fr" : "1fr 1fr"};gap:8px;margin-top:10px;">
+              ${isManager ? `
               <div>
-                <label style="font-size:11px;font-weight:700;color:#475569;">Price (₹)</label>
+                <label style="font-size:11px;font-weight:700;color:#475569;">Selling Price (₹)</label>
                 <input id="pm-ep-price-${idx}" type="number" value="${p.price}" style="width:100%;box-sizing:border-box;padding:7px 11px;border-radius:999px;border:1px solid #cbd5e1;font-size:12.5px;" />
+              </div>` : ""}
+              <div>
+                <label style="font-size:11px;font-weight:700;color:#475569;">${isManager ? "Cost Price / CP (₹)" : "Your Cost Price / CP (₹)"}</label>
+                <input id="pm-ep-cp-${idx}" type="number" value="${p.cp}" style="width:100%;box-sizing:border-box;padding:7px 11px;border-radius:999px;border:1px solid #cbd5e1;font-size:12.5px;" />
               </div>
               <div>
                 <label style="font-size:11px;font-weight:700;color:#475569;">Stock Status</label>
@@ -2491,11 +2315,11 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
               </button>
             </div>
           </div>`).join("")
-        : `<p style="color:#64748b;">No matching products found.</p>`);
+        : `<p style="color:#64748b;">No products found for this shop.</p>`);
 
     const searchInput = document.getElementById("pm-prod-search");
     if (searchInput) {
-      searchInput.oninput = (e) => renderProductList(container, isManager, e.target.value);
+      searchInput.oninput = (e) => renderProductList(container, isManager, e.target.value, lockedShop);
       searchInput.focus();
       searchInput.setSelectionRange(searchInput.value.length, searchInput.value.length);
     }
@@ -2504,16 +2328,20 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
   window.pmQuickToggleStock = async function (prodId) {
     const p = cachedProducts.find((x) => x.id === prodId);
     if (!p) return;
-    const sess = detectPortalSession();
-    const res = await apiCall({
+    const sess = detectSession();
+    const res = await api({
       action: "pmSaveProductEdit",
       actorRole: sess.role,
+      username: sess.username,
       actorName: sess.actorName,
+      shopId: sess.shopId,
+      shopName: p.shop,
+      headerHint: sess.headerHint,
       productId: p.id,
       productName: p.name,
-      shopName: p.shop,
       inStock: !p.inStock,
-      price: p.price,
+      price: sess.role === "MANAGER" ? p.price : undefined,
+      cp: p.cp,
       image: p.image,
       description: p.description
     });
@@ -2524,16 +2352,21 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
   window.pmSubmitProductEdit = async function (idx, prodId) {
     const p = cachedProducts.find((x) => x.id === prodId);
     if (!p) return;
-    const sess = detectPortalSession();
-    const res = await apiCall({
+    const sess = detectSession();
+    const priceEl = document.getElementById("pm-ep-price-" + idx);
+    const res = await api({
       action: "pmSaveProductEdit",
       actorRole: sess.role,
+      username: sess.username,
       actorName: sess.actorName,
+      shopId: sess.shopId,
+      shopName: p.shop,
+      headerHint: sess.headerHint,
       productId: p.id,
       productName: p.name,
-      shopName: p.shop,
       inStock: document.getElementById("pm-ep-stock-" + idx).value === "1",
-      price: Number(document.getElementById("pm-ep-price-" + idx).value || 0),
+      price: sess.role === "MANAGER" && priceEl ? Number(priceEl.value || 0) : undefined,
+      cp: Number(document.getElementById("pm-ep-cp-" + idx).value || 0),
       image: document.getElementById("pm-ep-img-" + idx).value.trim(),
       description: document.getElementById("pm-ep-desc-" + idx).value.trim()
     });
@@ -2541,29 +2374,33 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
     window.pmOpenProductEditorModal();
   };
 
-  // ==================== 2. MANAGER: SELLER PRODUCT EDIT APPROVALS ====================
+  // ==================== 5. MANAGER ONLY: SELLER PRODUCT EDIT APPROVALS ====================
   window.pmOpenProductApprovalsModal = async function () {
     const bodyEl = openModalShell("pm-prod-approvals-modal", "✅ Seller Product Edit Approvals");
     try {
-      const data = await apiCall({ action: "pmGetProductsAndEdits", actorRole: "MANAGER" });
+      const data = await api({ action: "pmGetProductsAndEdits", actorRole: "MANAGER" });
       const pending = data.pendingEdits || [];
       if (!pending.length) {
         bodyEl.innerHTML = `<p style="color:#64748b;">No pending seller product edits right now.</p>`;
         return;
       }
-      bodyEl.innerHTML = pending.map((r) => `
+      bodyEl.innerHTML = pending.map((r, idx) => `
         <div style="border:1px solid #e2e8f0;border-radius:16px;padding:12px;margin-bottom:10px;">
           <div style="font-weight:800;color:#0f172a;">${esc(r.productName)}
             <span style="background:#f1f5f9;color:#801830;padding:2px 8px;border-radius:999px;font-size:11px;">${esc(r.shopName)}</span>
           </div>
           <div style="font-size:12px;color:#475569;margin:5px 0;">
-            Stock: <b>${r.inStock ? "In Stock" : "Out of Stock"}</b> • New Price: <b>₹${r.price}</b>
+            Stock: <b>${r.inStock ? "In Stock" : "Out of Stock"}</b> • Requested Seller CP: <b>₹${r.cp}</b>
+          </div>
+          <div style="margin:6px 0;">
+            <label style="font-size:11.5px;font-weight:700;color:#801830;">Set Customer Selling Price (₹)</label>
+            <input id="pm-appr-sp-${idx}" type="number" value="${r.currentSellingPrice || ""}" placeholder="Enter Selling Price" style="width:160px;margin-left:6px;padding:5px 10px;border-radius:999px;border:1px solid #801830;font-size:12.5px;" />
           </div>
           <div style="font-size:11.5px;color:#64748b;margin-bottom:4px;">Description: ${esc(r.description || "—")}</div>
           <div style="font-size:11px;color:#64748b;word-break:break-all;margin-bottom:8px;">Image: ${esc(r.image || "—")}</div>
           <div style="display:flex;gap:8px;">
-            <button type="button" onclick="window.pmDecideProdEdit(${Number(r.rowId)},'APPROVE')" style="border:none;border-radius:999px;padding:6px 14px;background:#0D9488;color:#fff;font-weight:800;font-size:12px;cursor:pointer;">✓ Approve & Go Live</button>
-            <button type="button" onclick="window.pmDecideProdEdit(${Number(r.rowId)},'REJECT')" style="border:none;border-radius:999px;padding:6px 14px;background:#fee2e2;color:#991b1b;font-weight:800;font-size:12px;cursor:pointer;">✕ Reject</button>
+            <button type="button" onclick="window.pmDecideProdEdit(${Number(r.rowId)},'APPROVE',${idx})" style="border:none;border-radius:999px;padding:6px 14px;background:#0D9488;color:#fff;font-weight:800;font-size:12px;cursor:pointer;">✓ Approve & Go Live</button>
+            <button type="button" onclick="window.pmDecideProdEdit(${Number(r.rowId)},'REJECT',${idx})" style="border:none;border-radius:999px;padding:6px 14px;background:#fee2e2;color:#991b1b;font-weight:800;font-size:12px;cursor:pointer;">✕ Reject</button>
           </div>
         </div>`).join("");
     } catch (err) {
@@ -2571,19 +2408,25 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
     }
   };
 
-  window.pmDecideProdEdit = async function (rowId, decision) {
-    const res = await apiCall({ action: "pmDecideProductEdit", rowId, decision });
+  window.pmDecideProdEdit = async function (rowId, decision, idx) {
+    const spEl = document.getElementById("pm-appr-sp-" + idx);
+    const res = await api({
+      action: "pmDecideProductEdit",
+      rowId,
+      decision,
+      sellingPrice: spEl ? spEl.value : ""
+    });
     alert(res.message || res.error || "Done");
     window.pmOpenProductApprovalsModal();
   };
 
-  // ==================== 3. MANAGER: COD MANAGEMENT & AUTO-DEBIT ====================
+  // ==================== 6. MANAGER ONLY: COD MANAGEMENT & AUTO-DEBIT ====================
   let codCache = { codOrders: [], riders: [], sellers: [], riderDebits: [], sellerDebits: [] };
 
   window.pmOpenCodManagementModal = async function () {
     const bodyEl = openModalShell("pm-cod-modal", "💵 COD Management & Auto-Debit");
     try {
-      const data = await apiCall({ action: "pmGetCodManagement" });
+      const data = await api({ action: "pmGetCodManagement" });
       if (!data.ok) {
         bodyEl.innerHTML = `<p style="color:#dc2626;">${esc(data.error || "Failed to load COD orders")}</p>`;
         return;
@@ -2601,28 +2444,24 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
 
     let html = `<div style="display:flex;gap:8px;margin-bottom:12px;">` +
       tabBtn("ORDERS", `COD Orders (${codCache.codOrders.length})`) +
-      tabBtn("LEDGER", "Auto-Debit Balances") +
-      `</div>`;
+      tabBtn("LEDGER", "Auto-Debit Balances") + `</div>`;
 
     if (tab === "LEDGER") {
-      const rRows = codCache.riderDebits || [];
-      const sRows = codCache.sellerDebits || [];
+      const rRows = codCache.riderDebits || [], sRows = codCache.sellerDebits || [];
       html += `<div style="font-weight:800;color:#801830;margin:8px 0 6px;">🛵 Auto-Debited from Rider Payouts</div>`;
       html += rRows.length
         ? rRows.map((x) => `<div style="display:flex;justify-content:space-between;padding:8px 12px;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:6px;"><span><b>${esc(x.name)}</b> (${x.orders} orders)</span><span style="color:#dc2626;font-weight:800;">- ₹${x.totalDebited}</span></div>`).join("")
         : `<p style="color:#64748b;font-size:12px;">No COD debits assigned to riders yet.</p>`;
-
       html += `<div style="font-weight:800;color:#0D9488;margin:14px 0 6px;">🏪 Auto-Debited from Seller Accounts</div>`;
       html += sRows.length
         ? sRows.map((x) => `<div style="display:flex;justify-content:space-between;padding:8px 12px;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:6px;"><span><b>${esc(x.name)}</b> (${x.orders} orders)</span><span style="color:#dc2626;font-weight:800;">- ₹${x.totalDebited}</span></div>`).join("")
         : `<p style="color:#64748b;font-size:12px;">No COD debits assigned to sellers yet.</p>`;
-
       container.innerHTML = html;
       return;
     }
 
     if (!codCache.codOrders.length) {
-      container.innerHTML = html + `<p style="color:#64748b;">No COD orders found in Orders sheet.</p>`;
+      container.innerHTML = html + `<p style="color:#64748b;">No COD orders found.</p>`;
       return;
     }
 
@@ -2632,16 +2471,13 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
       const badge = o.ledger
         ? `<div style="margin-top:4px;font-size:11.5px;font-weight:800;color:${o.ledger.holderType === "MANAGER" ? "#166534" : "#b91c1c"};">✓ ${esc(o.ledger.notes)} (${esc(o.ledger.holderName)})</div>`
         : `<div style="margin-top:4px;font-size:11.5px;color:#d97706;font-weight:700;">⏳ Cash holder not assigned yet</div>`;
-
       return `
         <div style="border:1px solid #e2e8f0;border-radius:16px;padding:12px;margin-bottom:10px;background:#fafafa;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span style="font-weight:800;color:#0f172a;">Order #${esc(o.orderId)}</span>
             <span style="background:#801830;color:#fff;padding:3px 10px;border-radius:999px;font-weight:800;font-size:12px;">₹${o.amount}</span>
           </div>
-          <div style="font-size:11.5px;color:#475569;margin-top:3px;">
-            🏪 ${esc(o.shop || "—")} • 👤 ${esc(o.customer || "Customer")} • Status: ${esc(o.status || "—")}
-          </div>
+          <div style="font-size:11.5px;color:#475569;margin-top:3px;">🏪 ${esc(o.shop || "—")} • 👤 ${esc(o.customer || "Customer")} • Status: ${esc(o.status || "—")}</div>
           ${badge}
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px;">
             <select id="pm-cod-type-${idx}" onchange="window.pmUpdateCodTargets(${idx})" style="padding:7px 10px;border-radius:999px;border:1px solid #cbd5e1;font-size:12px;">
@@ -2652,36 +2488,30 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
             <select id="pm-cod-target-${idx}" data-cur="${esc(curId)}" style="padding:7px 10px;border-radius:999px;border:1px solid #cbd5e1;font-size:12px;"></select>
           </div>
           <div style="margin-top:8px;text-align:right;">
-            <button type="button" onclick="window.pmConfirmCodHolder(${idx},'${esc(o.orderId)}',${Number(o.amount)})" style="border:none;border-radius:9999px;padding:7px 15px;background:linear-gradient(135deg,#801830,#0D9488);color:#fff;font-weight:800;font-size:12px;cursor:pointer;">
-              Confirm & Auto-Debit
-            </button>
+            <button type="button" onclick="window.pmConfirmCodHolder(${idx},'${esc(o.orderId)}',${Number(o.amount)})" style="border:none;border-radius:9999px;padding:7px 15px;background:linear-gradient(135deg,#801830,#0D9488);color:#fff;font-weight:800;font-size:12px;cursor:pointer;">Confirm & Auto-Debit</button>
           </div>
         </div>`;
     }).join("");
-
     container.innerHTML = html;
     codCache.codOrders.forEach((_, idx) => window.pmUpdateCodTargets(idx));
   }
 
-  window.pmSwitchCodTab = function (tab) {
+  window.pmSwitchCodTab = (tab) => {
     const bodyEl = document.getElementById("pm-cod-modal-body");
     if (bodyEl) renderCodView(bodyEl, tab);
   };
 
-  window.pmUpdateCodTargets = function (idx) {
+  window.pmUpdateCodTargets = (idx) => {
     const typeEl = document.getElementById("pm-cod-type-" + idx);
     const targetEl = document.getElementById("pm-cod-target-" + idx);
     if (!typeEl || !targetEl) return;
-    const type = typeEl.value;
-    const cur = targetEl.getAttribute("data-cur") || "";
-
+    const type = typeEl.value, cur = targetEl.getAttribute("data-cur") || "";
     if (type === "MANAGER") {
       targetEl.innerHTML = `<option value="MANAGER">Pranam Mithila Manager</option>`;
       return;
     }
     const list = type === "RIDER" ? (codCache.riders || []) : (codCache.sellers || []);
-    targetEl.innerHTML =
-      `<option value="">-- Choose ${type === "RIDER" ? "Rider" : "Seller"} --</option>` +
+    targetEl.innerHTML = `<option value="">-- Choose ${type === "RIDER" ? "Rider" : "Seller"} --</option>` +
       list.map((item) => `<option value="${esc(item.id)}" data-name="${esc(item.name)}" ${item.id === cur ? "selected" : ""}>${esc(item.name)}</option>`).join("");
   };
 
@@ -2691,300 +2521,150 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
     const opt = targetEl.options[targetEl.selectedIndex];
     const holderId = targetEl.value;
     const holderName = (opt && opt.getAttribute("data-name")) || (opt ? opt.textContent : type);
-
-    if (type !== "MANAGER" && !holderId) {
-      return alert("Please choose which " + (type === "RIDER" ? "Rider" : "Seller") + " took the cash.");
-    }
-
-    const res = await apiCall({
-      action: "pmAssignCodHolder",
-      orderId,
-      amount,
-      holderType: type,
-      holderId,
-      holderName
-    });
+    if (type !== "MANAGER" && !holderId) return alert("Please choose which " + (type === "RIDER" ? "Rider" : "Seller") + " took the cash.");
+    const res = await api({ action: "pmAssignCodHolder", orderId, amount, holderType: type, holderId, holderName });
     alert(res.message || res.error || "Updated");
     window.pmOpenCodManagementModal();
   };
 
-  // ==================== INJECT PILLS INTO HAMBURGER DRAWER ====================
-  function injectDrawerPills() {
-    const drawer = document.getElementById("drawer") || document.querySelector("aside, nav");
-    if (!drawer) return;
-
-    const sess = detectPortalSession();
-    if (sess.role === "RIDER") return; // Riders do not see product editor or COD admin controls
-
-    if (!document.getElementById("pm-pill-stock-editor")) {
-      drawer.appendChild(
-        makePillBtn(
-          "pm-pill-stock-editor",
-          "📦 Stock & Edit Products",
-          "rgba(128,24,48,0.10)",
-          "#801830",
-          () => window.pmOpenProductEditorModal()
-        )
-      );
-    }
-
-    if (sess.role === "MANAGER") {
-      if (!document.getElementById("pm-pill-prod-approvals")) {
-        drawer.appendChild(
-          makePillBtn(
-            "pm-pill-prod-approvals",
-            "✅ Seller Edit Approvals",
-            "rgba(13,148,136,0.12)",
-            "#0D9488",
-            () => window.pmOpenProductApprovalsModal()
-          )
-        );
-      }
-      if (!document.getElementById("pm-pill-cod-mgmt")) {
-        drawer.appendChild(
-          makePillBtn(
-            "pm-pill-cod-mgmt",
-            "💵 COD Management",
-            "linear-gradient(135deg,rgba(128,24,48,0.14),rgba(13,148,136,0.14))",
-            "#801830",
-            () => window.pmOpenCodManagementModal()
-          )
-        );
-      }
-    }
-  }
-
-  injectDrawerPills();
-  let t = null;
-  new MutationObserver(() => {
-    if (t) return;
-    t = setTimeout(() => {
-      t = null;
-      injectDrawerPills();
-    }, 300);
-  }).observe(document.body, { childList: true, subtree: true });
-})();
-</script>
-<!-- ==================== ADD PRODUCT & VARIANTS PILL (SELLER & MANAGER) ==================== -->
-<script>
-(function () {
-  const SIZE_UNITS = [
-    "gm", "kg", "litre", "ml", "inches",
-    "pcs", "pack", "plate", "cup", "box", "dozen", "bottle", "pouch", "cm", "ft", "size"
-  ];
-
-  function getScriptUrl() {
-    if (window.SCRIPT_URL) return window.SCRIPT_URL;
-    if (window.API_URL) return window.API_URL;
-    const saved = localStorage.getItem("pm_script_url");
-    if (saved) return saved;
-    for (const s of document.querySelectorAll("script")) {
-      const m = (s.textContent || "").match(/https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec/);
-      if (m) return m[0];
-    }
-    return "";
-  }
-
-  function esc(str) {
-    return String(str || "").replace(/[&<>"']/g, (m) => ({
-      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-    }[m]));
-  }
-
-  function detectSession() {
-    let role = "";
-    let actorName = "";
-    let shopName = "";
-    for (let i = 0; i < localStorage.length; i++) {
-      const val = String(localStorage.getItem(localStorage.key(i)) || "");
-      const up = val.toUpperCase();
-      if (up.includes("MANAGER") && !role) role = "MANAGER";
-      else if (up.includes("SELLER") && !role) role = "SELLER";
-      else if (up.includes("RIDER") && !role) role = "RIDER";
-      try {
-        const p = JSON.parse(val);
-        if (p && typeof p === "object") {
-          if (p.role) role = String(p.role).toUpperCase();
-          if (p.shopName) shopName = String(p.shopName);
-          if (p.name || p.username) actorName = String(p.name || p.username);
-        }
-      } catch (_) {}
-    }
-    const drawer = document.getElementById("drawer") || document.querySelector("aside, nav");
-    const dText = (drawer ? drawer.textContent : "").toLowerCase();
-    if (/promo|onboarding|settings|cod\s*management|website\s*on/i.test(dText)) role = "MANAGER";
-    else if (/product|shop|order/i.test(dText) && role !== "MANAGER" && role !== "RIDER") role = "SELLER";
-    return { role: role || "SELLER", actorName: actorName || "Partner", shopName };
-  }
-
-  async function api(payload) {
-    const url = getScriptUrl();
-    if (!url) throw new Error("Apps Script URL not found.");
-    const res = await fetch(url, { method: "POST", body: JSON.stringify(payload) });
-    return await res.json();
-  }
-
-  let builderMeta = { shops: [], categories: [], pendingRequests: [] };
+  // ==================== 7. ADD PRODUCT & VARIANTS (FIXED FOR SELLER: LOCKED SHOP, CP-ONLY, NO APPROVAL TAB) ====================
+  let builderMeta = { lockedShop: null, shops: [], categories: [], pendingRequests: [] };
   let variantRows = [];
-
-  function makeVariantRowHtml(v, idx) {
-    const unitPills = SIZE_UNITS.map((u) => `
-      <button type="button" onclick="window.pmPickVarUnit(${idx},'${u}')"
-        style="border:1px solid ${v.unit === u ? "#801830" : "#cbd5e1"};border-radius:999px;padding:4px 10px;
-        background:${v.unit === u ? "#801830" : "#fff"};color:${v.unit === u ? "#fff" : "#334155"};
-        font-size:11.5px;font-weight:700;cursor:pointer;">${u}</button>`).join("");
-
-    return `
-      <div style="border:1px solid #e2e8f0;border-radius:16px;padding:11px;margin-bottom:9px;background:#fafafa;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <span style="font-weight:800;font-size:12.5px;color:#801830;">Variety #${idx + 1} ${v.value ? "• " + esc(v.value) + " " + esc(v.unit) : ""}</span>
-          ${variantRows.length > 1 ? `<button type="button" onclick="window.pmRemoveVarRow(${idx})" style="border:none;background:#fee2e2;color:#991b1b;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700;cursor:pointer;">Remove</button>` : ""}
-        </div>
-
-        <div style="display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center;margin-bottom:8px;">
-          <button type="button" onclick="window.pmToggleUnitTray(${idx})"
-            style="border:1px solid #0D9488;border-radius:999px;padding:8px 13px;background:rgba(13,148,136,0.12);
-            color:#0D9488;font-weight:800;font-size:12.5px;cursor:pointer;white-space:nowrap;">
-            📏 Size: ${esc(v.unit || "gm")} ▾
-          </button>
-          <input type="text" value="${esc(v.value)}" oninput="window.pmUpdateVarField(${idx},'value',this.value)"
-            placeholder="Enter value (e.g. 250, 1, 9, Large)"
-            style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />
-        </div>
-
-        <div id="pm-unit-tray-${idx}" style="display:${v.trayOpen ? "flex" : "none"};flex-wrap:wrap;gap:5px;padding:8px;margin-bottom:8px;border-radius:14px;background:#fff;border:1px solid #e2e8f0;">
-          ${unitPills}
-        </div>
-
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <div>
-            <label style="font-size:11px;font-weight:700;color:#475569;">Selling Price (₹) *</label>
-            <input type="number" value="${esc(v.price)}" oninput="window.pmUpdateVarField(${idx},'price',this.value)"
-              placeholder="e.g. 99"
-              style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />
-          </div>
-          <div>
-            <label style="font-size:11px;font-weight:700;color:#475569;">Cost Price / CP (₹, optional)</label>
-            <input type="number" value="${esc(v.cp)}" oninput="window.pmUpdateVarField(${idx},'cp',this.value)"
-              placeholder="e.g. 80"
-              style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />
-          </div>
-        </div>
-      </div>`;
-  }
+  let currentBuilderIsManager = false;
 
   function renderVariantRows() {
     const host = document.getElementById("pm-var-rows-host");
     if (!host) return;
-    host.innerHTML = variantRows.map(makeVariantRowHtml).join("");
+    host.innerHTML = variantRows.map((v, idx) => {
+      const unitPills = SIZE_UNITS.map((u) => `
+        <button type="button" onclick="window.pmPickVarUnit(${idx},'${u}')"
+          style="border:1px solid ${v.unit === u ? "#801830" : "#cbd5e1"};border-radius:999px;padding:4px 10px;
+          background:${v.unit === u ? "#801830" : "#fff"};color:${v.unit === u ? "#fff" : "#334155"};
+          font-size:11.5px;font-weight:700;cursor:pointer;">${u}</button>`).join("");
+
+      return `
+        <div style="border:1px solid #e2e8f0;border-radius:16px;padding:11px;margin-bottom:9px;background:#fafafa;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <span style="font-weight:800;font-size:12.5px;color:#801830;">Variety #${idx + 1} ${v.value ? "• " + esc(v.value) + " " + esc(v.unit) : ""}</span>
+            ${variantRows.length > 1 ? `<button type="button" onclick="window.pmRemoveVarRow(${idx})" style="border:none;background:#fee2e2;color:#991b1b;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700;cursor:pointer;">Remove</button>` : ""}
+          </div>
+          <div style="display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center;margin-bottom:8px;">
+            <button type="button" onclick="window.pmToggleUnitTray(${idx})"
+              style="border:1px solid #0D9488;border-radius:999px;padding:8px 13px;background:rgba(13,148,136,0.12);
+              color:#0D9488;font-weight:800;font-size:12.5px;cursor:pointer;white-space:nowrap;">
+              📏 Size: ${esc(v.unit || "gm")} ▾
+            </button>
+            <input type="text" value="${esc(v.value)}" oninput="window.pmUpdateVarField(${idx},'value',this.value)"
+              placeholder="Enter value (e.g. 250, 1, 9, Large)"
+              style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />
+          </div>
+          <div style="display:${v.trayOpen ? "flex" : "none"};flex-wrap:wrap;gap:5px;padding:8px;margin-bottom:8px;border-radius:14px;background:#fff;border:1px solid #e2e8f0;">
+            ${unitPills}
+          </div>
+          ${currentBuilderIsManager ? `
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div>
+                <label style="font-size:11px;font-weight:700;color:#475569;">Selling Price (₹) *</label>
+                <input type="number" value="${esc(v.price)}" oninput="window.pmUpdateVarField(${idx},'price',this.value)" placeholder="e.g. 99" style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />
+              </div>
+              <div>
+                <label style="font-size:11px;font-weight:700;color:#475569;">Cost Price / CP (₹)</label>
+                <input type="number" value="${esc(v.cp)}" oninput="window.pmUpdateVarField(${idx},'cp',this.value)" placeholder="e.g. 80" style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />
+              </div>
+            </div>` : `
+            <div>
+              <label style="font-size:11px;font-weight:700;color:#475569;">Your Cost Price / CP (₹) *</label>
+              <input type="number" value="${esc(v.cp)}" oninput="window.pmUpdateVarField(${idx},'cp',this.value)" placeholder="e.g. 80 (Manager sets Selling Price)" style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />
+            </div>`}
+        </div>`;
+    }).join("");
   }
 
-  window.pmToggleUnitTray = function (idx) {
-    variantRows[idx].trayOpen = !variantRows[idx].trayOpen;
-    renderVariantRows();
-  };
-
-  window.pmPickVarUnit = function (idx, unit) {
-    variantRows[idx].unit = unit;
-    variantRows[idx].trayOpen = false;
-    renderVariantRows();
-  };
-
-  window.pmUpdateVarField = function (idx, field, val) {
-    variantRows[idx][field] = val;
-  };
-
-  window.pmAddVarRow = function () {
+  window.pmToggleUnitTray = (idx) => { variantRows[idx].trayOpen = !variantRows[idx].trayOpen; renderVariantRows(); };
+  window.pmPickVarUnit = (idx, unit) => { variantRows[idx].unit = unit; variantRows[idx].trayOpen = false; renderVariantRows(); };
+  window.pmUpdateVarField = (idx, field, val) => { variantRows[idx][field] = val; };
+  window.pmAddVarRow = () => {
     const prevUnit = variantRows.length ? variantRows[variantRows.length - 1].unit : "gm";
     variantRows.push({ unit: prevUnit, value: "", price: "", cp: "", trayOpen: false });
     renderVariantRows();
   };
-
-  window.pmRemoveVarRow = function (idx) {
-    variantRows.splice(idx, 1);
-    renderVariantRows();
-  };
+  window.pmRemoveVarRow = (idx) => { variantRows.splice(idx, 1); renderVariantRows(); };
 
   window.pmOpenVariantBuilderModal = async function (activeTab) {
     const sess = detectSession();
     const isManager = sess.role === "MANAGER";
-    const tab = activeTab || "ADD";
+    currentBuilderIsManager = isManager;
+    const tab = isManager ? (activeTab || "ADD") : "ADD";
 
-    const old = document.getElementById("pm-var-builder-modal");
-    if (old) old.remove();
-
-    const modal = document.createElement("div");
-    modal.id = "pm-var-builder-modal";
-    modal.style.cssText =
-      "position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:99998;" +
-      "display:flex;align-items:center;justify-content:center;padding:14px;";
-    modal.innerHTML =
-      `<div style="background:#fff;border-radius:24px;max-width:600px;width:100%;max-height:89vh;overflow:auto;padding:18px;box-shadow:0 22px 55px rgba(0,0,0,0.28);">` +
-      `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">` +
-      `<h3 style="margin:0;color:#801830;font-size:17px;">🧩 Add Product & Variants</h3>` +
-      `<button type="button" id="pm-var-close" style="border:none;background:#f1f5f9;border-radius:999px;padding:6px 12px;font-weight:800;cursor:pointer;">✕</button>` +
-      `</div><div id="pm-var-modal-body" style="font-size:13px;color:#334155;">Loading...</div></div>`;
-    document.body.appendChild(modal);
-    document.getElementById("pm-var-close").onclick = () => modal.remove();
+    const bodyEl = openModalShell("pm-var-builder-modal", "🧩 Add Product & Variants");
 
     try {
-      const data = await api({ action: "pmGetVariantBuilderMeta", actorRole: sess.role });
+      const data = await api({
+        action: "pmGetVariantBuilderMeta",
+        actorRole: sess.role,
+        username: sess.username,
+        userId: sess.userId,
+        actorName: sess.actorName,
+        phone: sess.phone,
+        shopId: sess.shopId,
+        shopName: sess.shopName,
+        headerHint: sess.headerHint
+      });
       if (data && data.ok) builderMeta = data;
     } catch (_) {}
 
-    const bodyEl = document.getElementById("pm-var-modal-body");
     const pendingCount = (builderMeta.pendingRequests || []).length;
-
-    let topTabs = "";
-    if (isManager) {
-      topTabs = `
-        <div style="display:flex;gap:8px;margin-bottom:12px;">
-          <button type="button" onclick="window.pmOpenVariantBuilderModal('ADD')" style="border:none;border-radius:999px;padding:7px 14px;font-weight:800;font-size:12px;cursor:pointer;background:${tab === "ADD" ? "#801830" : "#f1f5f9"};color:${tab === "ADD" ? "#fff" : "#334155"};">+ Add Product / Variants</button>
-          <button type="button" onclick="window.pmOpenVariantBuilderModal('APPROVE')" style="border:none;border-radius:999px;padding:7px 14px;font-weight:800;font-size:12px;cursor:pointer;background:${tab === "APPROVE" ? "#0D9488" : "#f1f5f9"};color:${tab === "APPROVE" ? "#fff" : "#334155"};">✅ Seller Requests (${pendingCount})</button>
-        </div>`;
-    }
+    const topTabs = isManager ? `
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <button type="button" onclick="window.pmOpenVariantBuilderModal('ADD')" style="border:none;border-radius:999px;padding:7px 14px;font-weight:800;font-size:12px;cursor:pointer;background:${tab === "ADD" ? "#801830" : "#f1f5f9"};color:${tab === "ADD" ? "#fff" : "#334155"};">+ Add Product / Variants</button>
+        <button type="button" onclick="window.pmOpenVariantBuilderModal('APPROVE')" style="border:none;border-radius:999px;padding:7px 14px;font-weight:800;font-size:12px;cursor:pointer;background:${tab === "APPROVE" ? "#0D9488" : "#f1f5f9"};color:${tab === "APPROVE" ? "#fff" : "#334155"};">✅ Seller Requests (${pendingCount})</button>
+      </div>` : "";
 
     if (isManager && tab === "APPROVE") {
       const list = builderMeta.pendingRequests || [];
       bodyEl.innerHTML = topTabs + (list.length
-        ? list.map((r) => `
+        ? list.map((r, rIdx) => `
           <div style="border:1px solid #e2e8f0;border-radius:16px;padding:12px;margin-bottom:10px;">
             <div style="font-weight:800;color:#0f172a;">${esc(r.baseName)}
               <span style="background:#f1f5f9;color:#801830;padding:2px 8px;border-radius:999px;font-size:11px;">${esc(r.shopName)}</span>
             </div>
             <div style="font-size:11.5px;color:#64748b;margin:4px 0;">By: ${esc(r.requestedBy)} • Category: ${esc(r.category || "—")}</div>
-            <div style="margin:6px 0;display:flex;flex-wrap:wrap;gap:5px;">
-              ${(r.variants || []).map((v) => `<span style="background:rgba(13,148,136,0.12);color:#0D9488;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:800;">${esc(v.value)} ${esc(v.unit)} — ₹${v.price}</span>`).join("")}
+            <div style="margin:8px 0;">
+              ${(r.variants || []).map((v, vIdx) => `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:12px;background:#f8fafc;margin-bottom:5px;">
+                  <span style="font-size:12px;font-weight:700;color:#0f172a;">${esc(v.value)} ${esc(v.unit)} • Seller CP: <b style="color:#0D9488;">₹${v.cp}</b></span>
+                  <input id="pm-vr-sp-${rIdx}-${vIdx}" type="number" placeholder="Set SP (₹)" style="width:110px;padding:5px 9px;border-radius:999px;border:1px solid #801830;font-size:12px;" />
+                </div>`).join("")}
             </div>
             <div style="display:flex;gap:8px;margin-top:8px;">
-              <button type="button" onclick="window.pmDecideVarReq(${Number(r.rowId)},'APPROVE')" style="border:none;border-radius:999px;padding:6px 14px;background:#0D9488;color:#fff;font-weight:800;font-size:12px;cursor:pointer;">✓ Approve & Go Live</button>
-              <button type="button" onclick="window.pmDecideVarReq(${Number(r.rowId)},'REJECT')" style="border:none;border-radius:999px;padding:6px 14px;background:#fee2e2;color:#991b1b;font-weight:800;font-size:12px;cursor:pointer;">✕ Reject</button>
+              <button type="button" onclick="window.pmDecideVarReq(${Number(r.rowId)},'APPROVE',${rIdx},${(r.variants || []).length})" style="border:none;border-radius:999px;padding:6px 14px;background:#0D9488;color:#fff;font-weight:800;font-size:12px;cursor:pointer;">✓ Approve & Go Live</button>
+              <button type="button" onclick="window.pmDecideVarReq(${Number(r.rowId)},'REJECT',${rIdx},0)" style="border:none;border-radius:999px;padding:6px 14px;background:#fee2e2;color:#991b1b;font-weight:800;font-size:12px;cursor:pointer;">✕ Reject</button>
             </div>
           </div>`).join("")
         : `<p style="color:#64748b;">No pending seller product/variant requests.</p>`);
       return;
     }
 
-    variantRows = [
-      { unit: "gm", value: "", price: "", cp: "", trayOpen: false }
-    ];
+    variantRows = [{ unit: "gm", value: "", price: "", cp: "", trayOpen: false }];
 
-    const shopOpts = (builderMeta.shops || []).map((s) =>
-      `<option value="${esc(s.name)}" ${sess.shopName && s.name.toLowerCase() === sess.shopName.toLowerCase() ? "selected" : ""}>${esc(s.name)}</option>`
-    ).join("");
+    const locked = builderMeta.lockedShop;
+    const lockedShopName = (locked && locked.name) || sess.shopName || "";
+    const shopControlHtml = isManager
+      ? `<select id="pm-vb-shop" style="width:100%;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;">
+           <option value="">-- Select Shop --</option>
+           ${(builderMeta.shops || []).map((s) => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join("")}
+         </select>`
+      : `<input id="pm-vb-shop" value="${esc(lockedShopName || "Your Assigned Shop")}" readonly
+           style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:999px;border:1px solid #0D9488;background:#f0fdfa;color:#0f766e;font-weight:800;font-size:13px;" />`;
 
-    const catOpts = (builderMeta.categories || []).map((c) =>
-      `<option value="${esc(c.name)}">${esc(c.name)}</option>`
-    ).join("");
+    const catOpts = (builderMeta.categories || []).map((c) => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("");
 
     bodyEl.innerHTML = `
       ${topTabs}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
         <div>
-          <label style="font-size:11.5px;font-weight:700;color:#475569;">Shop *</label>
-          <select id="pm-vb-shop" style="width:100%;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;">
-            <option value="">-- Select Shop --</option>${shopOpts}
-          </select>
+          <label style="font-size:11.5px;font-weight:700;color:#475569;">${isManager ? "Shop *" : "Your Shop (Locked)"}</label>
+          ${shopControlHtml}
         </div>
         <div>
           <label style="font-size:11.5px;font-weight:700;color:#475569;">Category</label>
@@ -2993,29 +2673,23 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
           </select>
         </div>
       </div>
-
       <div style="margin-bottom:8px;">
         <label style="font-size:11.5px;font-weight:700;color:#475569;">Product Name *</label>
         <input id="pm-vb-name" placeholder="e.g. Cheese Pizza, Basmati Rice, Paneer" style="width:100%;box-sizing:border-box;padding:8px 13px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />
       </div>
-
       <div style="margin-bottom:8px;">
         <label style="font-size:11.5px;font-weight:700;color:#475569;">Image URL</label>
         <input id="pm-vb-img" placeholder="https://www.pranammithila.store/images/..." style="width:100%;box-sizing:border-box;padding:8px 13px;border-radius:999px;border:1px solid #cbd5e1;font-size:12.5px;" />
       </div>
-
       <div style="margin-bottom:10px;">
         <label style="font-size:11.5px;font-weight:700;color:#475569;">Description</label>
         <textarea id="pm-vb-desc" rows="2" placeholder="Freshly prepared..." style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:14px;border:1px solid #cbd5e1;font-size:12.5px;"></textarea>
       </div>
-
       <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 8px;">
         <span style="font-weight:800;color:#0f172a;font-size:13.5px;">Sizes & Varieties (Blinkit Style)</span>
         <button type="button" onclick="window.pmAddVarRow()" style="border:none;border-radius:999px;padding:6px 13px;background:rgba(13,148,136,0.14);color:#0D9488;font-weight:800;font-size:12px;cursor:pointer;">+ Add Another Variety</button>
       </div>
-
       <div id="pm-var-rows-host"></div>
-
       <div style="margin-top:12px;text-align:right;">
         <button type="button" onclick="window.pmSubmitVariantProduct()" style="border:none;border-radius:9999px;padding:10px 22px;background:linear-gradient(135deg,#801830,#0D9488);color:#fff;font-weight:800;font-size:13px;cursor:pointer;">
           ${isManager ? "💾 Save Product & Varieties Live" : "📤 Submit for Manager Approval"}
@@ -3027,31 +2701,39 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
 
   window.pmSubmitVariantProduct = async function () {
     const sess = detectSession();
-    const shopName = document.getElementById("pm-vb-shop").value.trim() || sess.shopName;
+    const isManager = sess.role === "MANAGER";
+    const shopName = document.getElementById("pm-vb-shop").value.trim();
     const category = document.getElementById("pm-vb-cat").value.trim();
     const baseName = document.getElementById("pm-vb-name").value.trim();
     const image = document.getElementById("pm-vb-img").value.trim();
     const description = document.getElementById("pm-vb-desc").value.trim();
 
-    if (!shopName) return alert("Please select a Shop.");
+    if (isManager && !shopName) return alert("Please select a Shop.");
     if (!baseName) return alert("Please enter Product Name.");
 
     const cleanVars = variantRows
-      .filter((v) => Number(v.price) > 0 && (String(v.value || "").trim() || v.unit))
+      .filter((v) => (isManager ? Number(v.price) > 0 : Number(v.cp) > 0) && (String(v.value || "").trim() || v.unit))
       .map((v) => ({
         unit: v.unit || "gm",
         value: String(v.value || "").trim(),
-        price: Number(v.price),
+        price: isManager ? Number(v.price) : "",
         cp: v.cp !== "" ? Number(v.cp) : ""
       }));
 
-    if (!cleanVars.length) return alert("Enter at least one variety with Size value and Price > 0.");
+    if (!cleanVars.length) {
+      return alert(isManager ? "Enter Size value and Selling Price > 0." : "Enter Size value and your Cost Price (CP) > 0.");
+    }
 
     const res = await api({
       action: "pmSaveProductWithVariants",
       actorRole: sess.role,
+      username: sess.username,
+      userId: sess.userId,
       actorName: sess.actorName,
+      phone: sess.phone,
+      shopId: sess.shopId,
       shopName,
+      headerHint: sess.headerHint,
       category,
       baseName,
       image,
@@ -3063,37 +2745,203 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
     if (res.ok) document.getElementById("pm-var-builder-modal").remove();
   };
 
-  window.pmDecideVarReq = async function (rowId, decision) {
-    const res = await api({ action: "pmDecideVariantRequest", rowId, decision });
+  window.pmDecideVarReq = async function (rowId, decision, rIdx, varCount) {
+    const sellingPrices = [];
+    if (decision === "APPROVE") {
+      for (let i = 0; i < varCount; i++) {
+        const el = document.getElementById("pm-vr-sp-" + rIdx + "-" + i);
+        sellingPrices.push(el ? Number(el.value || 0) : 0);
+      }
+    }
+    const res = await api({ action: "pmDecideVariantRequest", rowId, decision, sellingPrices });
     alert(res.message || res.error || "Done");
-    window.pmOpenVariantBuilderModal("APPROVE");
+    if (res.ok) window.pmOpenVariantBuilderModal("APPROVE");
   };
 
-  function injectVariantPill() {
-    const drawer = document.getElementById("drawer") || document.querySelector("aside, nav");
-    if (!drawer || document.getElementById("pm-pill-add-variants")) return;
-    const sess = detectSession();
-    if (sess.role === "RIDER") return;
-
-    const btn = document.createElement("button");
-    btn.id = "pm-pill-add-variants";
-    btn.type = "button";
-    btn.textContent = "🧩 Add Product & Variants";
-    btn.style.cssText =
-      "display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:11px 16px;" +
-      "margin:5px 0;border:none;border-radius:9999px;" +
-      "background:linear-gradient(135deg,rgba(128,24,48,0.12),rgba(13,148,136,0.14));" +
-      "color:#801830;font-weight:800;font-size:13px;cursor:pointer;backdrop-filter:blur(8px);" +
-      "box-shadow:0 3px 10px rgba(0,0,0,0.06);";
-    btn.onclick = () => window.pmOpenVariantBuilderModal("ADD");
-    drawer.appendChild(btn);
+  // ==================== 8. MANAGER ONLY: SHOP & PRODUCT OFFERS IN PROMO CODE PANEL ====================
+  let offerMeta = { offers: [], shops: [], products: [] };
+  async function loadOfferMeta() {
+    try {
+      const data = await api({ action: "getScopedOffers" });
+      if (data && data.ok) {
+        offerMeta = data;
+        const box = document.getElementById("pm-scoped-offers-list");
+        if (box) {
+          box.innerHTML = offerMeta.offers.length
+            ? offerMeta.offers.map((o) => `
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;border-radius:14px;background:#fff;border:1px solid rgba(128,24,48,0.16);margin-bottom:8px;">
+                <div>
+                  <div style="font-weight:800;font-size:13px;color:#801830;">${esc(o.code)}
+                    <span style="background:#0D9488;color:#fff;padding:2px 8px;border-radius:999px;font-size:10.5px;margin-left:4px;">${esc(o.scope)}: ${esc(o.targetName)}</span>
+                    ${o.autoApply ? `<span style="background:#fef3c7;color:#92400e;padding:2px 7px;border-radius:999px;font-size:10px;margin-left:3px;">AUTO</span>` : ""}
+                  </div>
+                  <div style="font-size:12px;color:#475569;">${o.discountType === "PERCENT" ? o.discountValue + "% OFF" : "₹" + o.discountValue + " OFF"} • Min ₹${o.minOrder}</div>
+                </div>
+                <button type="button" onclick="window.pmDeleteScopedOffer(${Number(o.rowId)})" style="border:none;border-radius:999px;padding:5px 11px;background:#fee2e2;color:#991b1b;font-weight:700;font-size:11.5px;cursor:pointer;">Delete</button>
+              </div>`).join("")
+            : `<div style="font-size:12px;color:#64748b;">No active shop/product offers yet.</div>`;
+        }
+        window.pmPopulateOfferTargets();
+      }
+    } catch (_) {}
   }
 
-  injectVariantPill();
+  window.pmPopulateOfferTargets = function () {
+    const scopeEl = document.getElementById("pm-offer-scope");
+    const targetWrap = document.getElementById("pm-offer-target-wrap");
+    const targetEl = document.getElementById("pm-offer-target");
+    if (!scopeEl || !targetEl || !targetWrap) return;
+    if (scopeEl.value === "ALL") { targetWrap.style.display = "none"; return; }
+    targetWrap.style.display = "block";
+    const list = scopeEl.value === "SHOP" ? offerMeta.shops : offerMeta.products;
+    targetEl.innerHTML = `<option value="">-- Select ${scopeEl.value === "SHOP" ? "Shop" : "Product"} --</option>` +
+      list.map((i) => `<option value="${esc(i.id)}" data-name="${esc(i.name)}">${esc(i.name)}</option>`).join("");
+  };
+
+  window.pmSaveScopedOffer = async function () {
+    const scope = document.getElementById("pm-offer-scope").value;
+    const targetEl = document.getElementById("pm-offer-target");
+    const opt = targetEl && targetEl.options[targetEl.selectedIndex];
+    const targetId = scope === "ALL" ? "" : targetEl.value;
+    const targetName = scope === "ALL" ? "All Store" : (opt ? opt.getAttribute("data-name") : "");
+    if (scope !== "ALL" && !targetId) return alert("Select a Shop or Product.");
+    const val = Number(document.getElementById("pm-offer-val").value || 0);
+    if (val <= 0) return alert("Enter a discount value > 0.");
+    const res = await api({
+      action: "saveScopedOffer",
+      scope, targetId, targetName,
+      code: document.getElementById("pm-offer-code").value.trim(),
+      discountType: document.getElementById("pm-offer-type").value,
+      discountValue: val,
+      minOrder: Number(document.getElementById("pm-offer-min").value || 0),
+      autoApply: document.getElementById("pm-offer-auto").checked
+    });
+    if (res && res.ok) {
+      document.getElementById("pm-offer-code").value = "";
+      document.getElementById("pm-offer-val").value = "";
+      loadOfferMeta();
+    }
+  };
+
+  window.pmDeleteScopedOffer = async function (rowId) {
+    await api({ action: "deleteScopedOffer", rowId });
+    loadOfferMeta();
+  };
+
+  function injectIntoPromoPanel(isManager) {
+    const existing = document.getElementById("pm-scoped-offer-card");
+    if (!isManager) { if (existing) existing.remove(); return; }
+    if (existing) return;
+    const promoHeader = Array.from(document.querySelectorAll("h1,h2,h3,h4,.card-title,.section-title"))
+      .find((el) => /promo\s*code/i.test(el.textContent || ""));
+    if (!promoHeader) return;
+    const host = promoHeader.closest("section, .card, main, div") || promoHeader.parentElement;
+    if (!host) return;
+    const card = document.createElement("div");
+    card.id = "pm-scoped-offer-card";
+    card.style.cssText =
+      "margin-top:16px;padding:16px;border-radius:20px;background:rgba(255,255,255,0.85);" +
+      "border:1px solid rgba(13,148,136,0.28);";
+    card.innerHTML = `
+      <div style="font-weight:800;font-size:15px;color:#801830;margin-bottom:10px;">🏷️ Shop-Wise & Product-Wise Offers</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+        <select id="pm-offer-scope" onchange="window.pmPopulateOfferTargets()" style="padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;">
+          <option value="SHOP">🏪 Shop-Wise Offer</option>
+          <option value="PRODUCT">🍔 Product-Wise Offer</option>
+          <option value="ALL">🛒 Entire Cart (Global)</option>
+        </select>
+        <div id="pm-offer-target-wrap">
+          <select id="pm-offer-target" style="width:100%;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;"></select>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:8px;">
+        <input id="pm-offer-code" placeholder="Code (e.g. APNA15)" style="padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />
+        <select id="pm-offer-type" style="padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;">
+          <option value="PERCENT">% Off</option><option value="FLAT">₹ Flat Off</option>
+        </select>
+        <input id="pm-offer-val" type="number" placeholder="Value" style="padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />
+      </div>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+        <input id="pm-offer-min" type="number" placeholder="Min Order ₹" style="width:130px;padding:7px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:12.5px;" />
+        <label style="font-size:12px;font-weight:700;color:#0D9488;"><input id="pm-offer-auto" type="checkbox" /> Auto-Apply</label>
+        <button type="button" onclick="window.pmSaveScopedOffer()" style="border:none;border-radius:9999px;padding:8px 16px;background:linear-gradient(135deg,#801830,#0D9488);color:#fff;font-weight:800;font-size:12px;cursor:pointer;">+ Save Offer</button>
+      </div>
+      <div id="pm-scoped-offers-list"></div>`;
+    host.appendChild(card);
+    loadOfferMeta();
+  }
+
+  // ==================== 9. STRICT ROLE-BASED DRAWER SYNC ====================
+  function removeIfPresent(ids) {
+    ids.forEach((id) => { const el = document.getElementById(id); if (el) el.remove(); });
+  }
+
+  function syncPortalUI() {
+    injectSellerPill();
+    const drawer = document.getElementById("drawer") || document.querySelector("aside, nav");
+    if (!drawer) return;
+
+    const sess = detectSession();
+    const isManager = sess.role === "MANAGER";
+    const isSeller = sess.role === "SELLER";
+
+    injectIntoPromoPanel(isManager);
+
+    // Strip all Manager-only pills whenever NOT Manager
+    if (!isManager) {
+      removeIfPresent(["pm-nav-onboarding", "pm-pill-prod-approvals", "pm-pill-cod-mgmt"]);
+    }
+
+    // Strip product pills if Rider or logged out
+    if (!isManager && !isSeller) {
+      removeIfPresent(["pm-pill-stock-editor", "pm-pill-add-variants"]);
+      return;
+    }
+
+    // Shown to Seller & Manager
+    if (!document.getElementById("pm-pill-stock-editor")) {
+      drawer.appendChild(makePillBtn(
+        "pm-pill-stock-editor", "📦 Stock & Edit Products", "rgba(128,24,48,0.10)", "#801830",
+        () => window.pmOpenProductEditorModal()
+      ));
+    }
+    if (!document.getElementById("pm-pill-add-variants")) {
+      drawer.appendChild(makePillBtn(
+        "pm-pill-add-variants", "🧩 Add Product & Variants",
+        "linear-gradient(135deg,rgba(128,24,48,0.12),rgba(13,148,136,0.14))", "#801830",
+        () => window.pmOpenVariantBuilderModal("ADD")
+      ));
+    }
+
+    // Shown ONLY to Manager
+    if (isManager) {
+      if (!document.getElementById("pm-nav-onboarding")) {
+        drawer.appendChild(makePillBtn(
+          "pm-nav-onboarding", "📝 Onboarding Approvals", "rgba(13,148,136,0.12)", "#0D9488",
+          () => window.pmOpenOnboardingModal()
+        ));
+      }
+      if (!document.getElementById("pm-pill-prod-approvals")) {
+        drawer.appendChild(makePillBtn(
+          "pm-pill-prod-approvals", "✅ Seller Edit Approvals", "rgba(13,148,136,0.12)", "#0D9488",
+          () => window.pmOpenProductApprovalsModal()
+        ));
+      }
+      if (!document.getElementById("pm-pill-cod-mgmt")) {
+        drawer.appendChild(makePillBtn(
+          "pm-pill-cod-mgmt", "💵 COD Management",
+          "linear-gradient(135deg,rgba(128,24,48,0.14),rgba(13,148,136,0.14))", "#801830",
+          () => window.pmOpenCodManagementModal()
+        ));
+      }
+    }
+  }
+
+  syncPortalUI();
   let t = null;
   new MutationObserver(() => {
     if (t) return;
-    t = setTimeout(() => { t = null; injectVariantPill(); }, 300);
+    t = setTimeout(() => { t = null; syncPortalUI(); }, 250);
   }).observe(document.body, { childList: true, subtree: true });
 })();
 </script>
