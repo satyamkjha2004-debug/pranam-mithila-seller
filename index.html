@@ -3135,5 +3135,451 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
   }).observe(document.body, { childList: true, subtree: true });
 })();
 </script>
+<!-- ==================== BOTTOM PATCH: 1 REQUEST PAGE PER ROLE + SEO & META TAGS ==================== -->
+<style>
+  #pm-pill-prod-approvals { display: none !important; }
+</style>
+<script>
+(function () {
+  const origFetch = window.fetch.bind(window);
+  const seoById = {};
+  const seoByName = {};
+
+  function esc(s) {
+    return String(s || "").replace(/[&<>"']/g, (m) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[m]));
+  }
+
+  function getScriptUrl() {
+    if (window.SCRIPT_URL) return window.SCRIPT_URL;
+    if (window.API_URL) return window.API_URL;
+    const saved = localStorage.getItem("pm_script_url");
+    if (saved) return saved;
+    for (const s of document.querySelectorAll("script")) {
+      const m = (s.textContent || "").match(/https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec/);
+      if (m) return m[0];
+    }
+    return "";
+  }
+
+  async function patchApi(payload) {
+    const url = getScriptUrl();
+    if (!url) throw new Error("Apps Script URL not found.");
+    const res = await origFetch(url, { method: "POST", body: JSON.stringify(payload) });
+    return await res.json();
+  }
+
+  function normalizeImg(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    if (s.startsWith("data:image/")) return s;
+    const m1 = s.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
+    if (m1) return "https://lh3.googleusercontent.com/d/" + m1[1] + "=w500";
+    const m2 = s.match(/drive\.google\.com\/(?:open|uc|thumbnail)\?[^#\s]*id=([a-zA-Z0-9_-]+)/i);
+    if (m2) return "https://lh3.googleusercontent.com/d/" + m2[1] + "=w500";
+    return s;
+  }
+
+  function thumbHtml(raw, title) {
+    const src = normalizeImg(raw);
+    if (!src) {
+      return `<div style="margin:6px 0;"><span style="display:inline-block;padding:4px 10px;border-radius:999px;background:#f1f5f9;color:#64748b;font-size:11.5px;font-weight:700;">🖼️ No image uploaded</span></div>`;
+    }
+    return `
+      <div style="display:flex;align-items:center;gap:10px;margin:6px 0;">
+        <img src="${esc(src)}" alt="${esc(title)}" onclick="window.open(this.src,'_blank')" onerror="this.style.display='none'"
+          style="width:62px;height:62px;border-radius:12px;object-fit:cover;border:1px solid #cbd5e1;background:#fff;cursor:zoom-in;flex-shrink:0;" />
+        <span style="font-size:11.5px;color:#0D9488;font-weight:700;">🔍 Tap photo to view full size</span>
+      </div>`;
+  }
+
+  function seoBoxHtml(prefix, t, d, k, openByDefault, prodIdAttr) {
+    return `
+      <details class="pm-patch-seo-box" ${prodIdAttr ? `data-pm-seo-pid="${esc(prodIdAttr)}"` : ""} ${openByDefault ? "open" : ""}
+        style="margin:8px 0;padding:9px 11px;border-radius:14px;background:#f8fafc;border:1px solid #e2e8f0;">
+        <summary style="font-size:12px;font-weight:800;color:#0D9488;cursor:pointer;">🔍 SEO & Meta Tags (Google Search — Optional)</summary>
+        <div style="margin-top:8px;">
+          <label style="font-size:11px;font-weight:700;color:#475569;">SEO / Meta Title</label>
+          <input id="${prefix}-t" class="pm-seo-t" value="${esc(t || "")}" placeholder="e.g. Peri Peri Makhana 100g Singhiya | Pranam Mithila"
+            oninput="this.dataset.touched='1'"
+            style="width:100%;box-sizing:border-box;padding:7px 11px;border-radius:999px;border:1px solid #cbd5e1;font-size:12px;margin-bottom:6px;" />
+          <label style="font-size:11px;font-weight:700;color:#475569;">Meta Description</label>
+          <textarea id="${prefix}-d" class="pm-seo-d" rows="2" placeholder="Short Google search summary..."
+            oninput="this.dataset.touched='1'"
+            style="width:100%;box-sizing:border-box;padding:7px 11px;border-radius:12px;border:1px solid #cbd5e1;font-size:12px;margin-bottom:6px;">${esc(d || "")}</textarea>
+          <label style="font-size:11px;font-weight:700;color:#475569;">SEO Keywords (comma-separated)</label>
+          <input id="${prefix}-k" class="pm-seo-k" value="${esc(k || "")}" placeholder="e.g. cake singhiya, birthday cake, fresh snacks"
+            oninput="this.dataset.touched='1'"
+            style="width:100%;box-sizing:border-box;padding:7px 11px;border-radius:999px;border:1px solid #cbd5e1;font-size:12px;" />
+        </div>
+      </details>`;
+  }
+
+  // ==================== 1. AUTO-ATTACH SEO FIELDS TO SAVE REQUESTS & CACHE LOADED SEO ====================
+  window.fetch = async function (input, init) {
+    try {
+      if (init && typeof init.body === "string" && init.body.trim().startsWith("{")) {
+        const body = JSON.parse(init.body);
+        if (body && body.action === "pmSaveProductWithVariants") {
+          const t = document.getElementById("pm-pvb-seo-t");
+          const d = document.getElementById("pm-pvb-seo-d");
+          const k = document.getElementById("pm-pvb-seo-k");
+          if (t) body.seoTitle = t.value.trim();
+          if (d) body.seoDescription = d.value.trim();
+          if (k) body.seoKeywords = k.value.trim();
+          init = Object.assign({}, init, { body: JSON.stringify(body) });
+        } else if (body && body.action === "pmSaveProductEdit") {
+          if (document.getElementById("pm-single-edit-modal")) {
+            const t = document.getElementById("pm-pse-seo-t");
+            const d = document.getElementById("pm-pse-seo-d");
+            const k = document.getElementById("pm-pse-seo-k");
+            if (t) body.seoTitle = t.value.trim();
+            if (d) body.seoDescription = d.value.trim();
+            if (k) body.seoKeywords = k.value.trim();
+            init = Object.assign({}, init, { body: JSON.stringify(body) });
+          } else if (document.getElementById("pm-prod-editor-modal")) {
+            const box = Array.from(document.querySelectorAll("#pm-prod-editor-modal .pm-patch-seo-box"))
+              .find((el) => body.productId && el.getAttribute("data-pm-seo-pid") === String(body.productId));
+            if (box) {
+              const t = box.querySelector(".pm-seo-t"), d = box.querySelector(".pm-seo-d"), k = box.querySelector(".pm-seo-k");
+              if (t) body.seoTitle = t.value.trim();
+              if (d) body.seoDescription = d.value.trim();
+              if (k) body.seoKeywords = k.value.trim();
+              init = Object.assign({}, init, { body: JSON.stringify(body) });
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    const res = await origFetch(input, init);
+    try {
+      if (init && typeof init.body === "string" && init.body.includes("pmGetProductsAndEdits")) {
+        res.clone().json().then((j) => {
+          if (j && j.ok && Array.isArray(j.products)) {
+            j.products.forEach((p) => {
+              if (p.id) seoById[p.id] = p;
+              if (p.name) seoByName[p.name.trim().toLowerCase()] = p;
+            });
+            injectSeoIntoOpenModals();
+          }
+        }).catch(() => {});
+      }
+    } catch (_) {}
+    return res;
+  };
+
+  // ==================== 2. INJECT SEO INTO EXISTING ADD / EDIT MODALS + REMOVE EXTRA TAB ====================
+  function injectSeoIntoOpenModals() {
+    // A. Add Product & Variants modal
+    const vbModal = document.getElementById("pm-var-builder-modal");
+    if (vbModal) {
+      // Hide duplicate "Seller Requests" tab bar inside Add Product modal (approvals live in 1 hub now)
+      vbModal.querySelectorAll("button").forEach((btn) => {
+        if (/seller\s+requests/i.test(btn.textContent || "") && btn.parentElement) {
+          btn.parentElement.style.display = "none";
+        }
+      });
+      const vbDesc = document.getElementById("pm-vb-desc");
+      if (vbDesc && !vbModal.querySelector("#pm-pvb-seo-t")) {
+        vbDesc.parentElement.insertAdjacentHTML("afterend", seoBoxHtml("pm-pvb-seo", "", "", "", true, ""));
+      }
+    }
+
+    // B. Single product pencil-edit modal
+    const seModal = document.getElementById("pm-single-edit-modal");
+    if (seModal) {
+      const seDesc = document.getElementById("pm-se-desc");
+      const nameEl = seModal.querySelector("div[style*='font-size:14.5px']");
+      const hit = nameEl ? seoByName[(nameEl.textContent || "").trim().toLowerCase()] : null;
+      if (seDesc && !seModal.querySelector("#pm-pse-seo-t")) {
+        seDesc.parentElement.insertAdjacentHTML(
+          "afterend",
+          seoBoxHtml("pm-pse-seo", hit && hit.seoTitle, hit && hit.seoDescription, hit && hit.seoKeywords, false, "")
+        );
+      } else if (hit) {
+        const t = document.getElementById("pm-pse-seo-t"), d = document.getElementById("pm-pse-seo-d"), k = document.getElementById("pm-pse-seo-k");
+        if (t && !t.dataset.touched && !t.value && hit.seoTitle) t.value = hit.seoTitle;
+        if (d && !d.dataset.touched && !d.value && hit.seoDescription) d.value = hit.seoDescription;
+        if (k && !k.dataset.touched && !k.value && hit.seoKeywords) k.value = hit.seoKeywords;
+      }
+    }
+
+    // C. Stock & Edit Products modal
+    const peModal = document.getElementById("pm-prod-editor-modal");
+    if (peModal) {
+      peModal.querySelectorAll("textarea[id^='pm-ep-desc-']").forEach((ta) => {
+        const card = ta.closest("div[style*='border-radius:16px']");
+        if (!card) return;
+        const saveBtn = card.querySelector("button[onclick*='pmSubmitProductEdit']");
+        const m = saveBtn ? (saveBtn.getAttribute("onclick") || "").match(/pmSubmitProductEdit\(\s*\d+\s*,\s*'([^']+)'/) : null;
+        const pid = m ? m[1] : "";
+        const hit = pid ? seoById[pid] : null;
+        const existing = card.querySelector(".pm-patch-seo-box");
+        if (!existing) {
+          ta.parentElement.insertAdjacentHTML(
+            "afterend",
+            seoBoxHtml("pm-pep-" + ta.id, hit && hit.seoTitle, hit && hit.seoDescription, hit && hit.seoKeywords, false, pid)
+          );
+        } else if (hit) {
+          const t = existing.querySelector(".pm-seo-t"), d = existing.querySelector(".pm-seo-d"), k = existing.querySelector(".pm-seo-k");
+          if (t && !t.dataset.touched && !t.value && hit.seoTitle) t.value = hit.seoTitle;
+          if (d && !d.dataset.touched && !d.value && hit.seoDescription) d.value = hit.seoDescription;
+          if (k && !k.dataset.touched && !k.value && hit.seoKeywords) k.value = hit.seoKeywords;
+        }
+      });
+    }
+  }
+
+  // ==================== 3. UNIFIED MANAGER PRODUCT REQUESTS & APPROVALS HUB ====================
+  const hub = { tab: "NEW", varReqs: [], editReqs: [], loaded: false, loading: false };
+
+  function detectRole() {
+    const drawer = document.getElementById("drawer") || document.querySelector("aside, nav");
+    if (drawer) {
+      const clone = drawer.cloneNode(true);
+      clone.querySelectorAll("[id^='pm-']").forEach((el) => el.remove());
+      const txt = (clone.textContent || "").replace(/\s+/g, " ");
+      if (/\bseller\s*menu\b/i.test(txt) || /finance\s*\(\s*cp\s*only\s*\)/i.test(txt)) return "SELLER";
+      if (/\bmanager\s*menu\b/i.test(txt)) return "MANAGER";
+      if (/\brider\s*menu\b/i.test(txt)) return "RIDER";
+    }
+    return "NONE";
+  }
+
+  function findApprovalHeading() {
+    for (const el of document.querySelectorAll("h1, h2, h3, h4, div")) {
+      if (el.closest("[id^='pm-'], #drawer, aside, nav")) continue;
+      if (el.children.length > 1) continue;
+      if (/^✅?\s*Seller\s+Product\s+Approval\s+Requests$/i.test((el.textContent || "").replace(/\s+/g, " ").trim())) return el;
+    }
+    return null;
+  }
+
+  function countLegacyCards(hubEl) {
+    let count = 0;
+    let sib = hubEl && hubEl.nextElementSibling;
+    while (sib) {
+      count += Array.from(sib.querySelectorAll("button")).filter((b) => /approve\s*&\s*go\s*live/i.test(b.textContent || "")).length;
+      sib = sib.nextElementSibling;
+    }
+    return count;
+  }
+
+  function setLegacyVisible(hubEl, show) {
+    let sib = hubEl && hubEl.nextElementSibling;
+    while (sib) {
+      if (show) sib.style.display = sib.dataset.pmOrigDisp || "";
+      else {
+        if (sib.dataset.pmOrigDisp === undefined) sib.dataset.pmOrigDisp = sib.style.display || "";
+        sib.style.display = "none";
+      }
+      sib = sib.nextElementSibling;
+    }
+  }
+
+  async function loadHubData(force) {
+    if (hub.loading) return;
+    if (!force && hub.loaded) { renderHub(); return; }
+    hub.loading = true;
+    renderHub();
+    try {
+      const [vRes, eRes] = await Promise.all([
+        patchApi({ action: "pmGetVariantBuilderMeta", actorRole: "MANAGER" }),
+        patchApi({ action: "pmGetProductsAndEdits", actorRole: "MANAGER" })
+      ]);
+      hub.varReqs = (vRes && vRes.ok && vRes.pendingRequests) ? vRes.pendingRequests : [];
+      hub.editReqs = (eRes && eRes.ok && eRes.pendingEdits) ? eRes.pendingEdits : [];
+      hub.loaded = true;
+      const hubEl = document.getElementById("pm-patch-unified-hub");
+      const legCnt = countLegacyCards(hubEl);
+      if (!force) {
+        if (hub.varReqs.length) hub.tab = "NEW";
+        else if (hub.editReqs.length) hub.tab = "EDITS";
+        else if (legCnt) hub.tab = "LEGACY";
+      }
+    } catch (_) {
+    } finally {
+      hub.loading = false;
+      renderHub();
+    }
+  }
+
+  window.pmPatchHubTab = (tab) => { hub.tab = tab; renderHub(); };
+  window.pmPatchHubRefresh = () => loadHubData(true);
+
+  window.pmPatchDecideVar = async function (rowId, decision, rIdx, varCount) {
+    const sellingPrices = [];
+    if (decision === "APPROVE") {
+      for (let i = 0; i < varCount; i++) {
+        const el = document.getElementById("pm-ph-vsp-" + rIdx + "-" + i);
+        sellingPrices.push(el ? Number(el.value || 0) : 0);
+      }
+    }
+    const t = document.getElementById("pm-phv-" + rIdx + "-t");
+    const d = document.getElementById("pm-phv-" + rIdx + "-d");
+    const k = document.getElementById("pm-phv-" + rIdx + "-k");
+    const res = await patchApi({
+      action: "pmDecideVariantRequest", rowId, decision, sellingPrices,
+      seoTitle: t ? t.value.trim() : "", seoDescription: d ? d.value.trim() : "", seoKeywords: k ? k.value.trim() : ""
+    });
+    alert(res.message || res.error || "Done");
+    if (res.ok) loadHubData(true);
+  };
+
+  window.pmPatchDecideEdit = async function (rowId, decision, idx) {
+    const sp = document.getElementById("pm-ph-esp-" + idx);
+    const t = document.getElementById("pm-phe-" + idx + "-t");
+    const d = document.getElementById("pm-phe-" + idx + "-d");
+    const k = document.getElementById("pm-phe-" + idx + "-k");
+    const res = await patchApi({
+      action: "pmDecideProductEdit", rowId, decision,
+      sellingPrice: sp ? sp.value : "",
+      seoTitle: t ? t.value.trim() : "", seoDescription: d ? d.value.trim() : "", seoKeywords: k ? k.value.trim() : ""
+    });
+    alert(res.message || res.error || "Done");
+    if (res.ok) loadHubData(true);
+  };
+
+  function renderHub() {
+    const hubEl = document.getElementById("pm-patch-unified-hub");
+    if (!hubEl) return;
+    const legCnt = countLegacyCards(hubEl);
+    const tabBtn = (key, label) =>
+      `<button type="button" onclick="window.pmPatchHubTab('${key}')" style="border:none;border-radius:9999px;padding:7px 14px;font-weight:800;font-size:12px;cursor:pointer;background:${hub.tab === key ? "linear-gradient(135deg,#801830,#0D9488)" : "#f1f5f9"};color:${hub.tab === key ? "#fff" : "#334155"};">${label}</button>`;
+
+    const bar = `
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 12px;">
+        ${tabBtn("NEW", `🆕 New Products & Variants (${hub.varReqs.length})`)}
+        ${tabBtn("EDITS", `✏️ Product Edits (${hub.editReqs.length})`)}
+        ${tabBtn("LEGACY", `📋 Earlier Requests (${legCnt})`)}
+        <button type="button" onclick="window.pmPatchHubRefresh()" style="margin-left:auto;border:1px solid #cbd5e1;border-radius:999px;padding:6px 12px;background:#fff;color:#475569;font-weight:700;font-size:11.5px;cursor:pointer;">🔄 Refresh</button>
+      </div>`;
+
+    if (hub.tab === "LEGACY") {
+      hubEl.innerHTML = bar;
+      setLegacyVisible(hubEl, true);
+      return;
+    }
+
+    setLegacyVisible(hubEl, false);
+    if (hub.loading) {
+      hubEl.innerHTML = bar + `<div style="padding:14px;color:#64748b;font-weight:700;">Loading pending requests...</div>`;
+      return;
+    }
+
+    if (hub.tab === "NEW") {
+      hubEl.innerHTML = bar + (hub.varReqs.length
+        ? hub.varReqs.map((r, rIdx) => `
+          <div style="background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:14px;margin-bottom:12px;box-shadow:0 4px 14px rgba(0,0,0,0.04);">
+            ${thumbHtml(r.image, r.baseName)}
+            <div style="font-weight:800;color:#0f172a;font-size:15px;">${esc(r.baseName)}
+              <span style="background:#f1f5f9;color:#801830;padding:2px 9px;border-radius:999px;font-size:11px;margin-left:4px;">🏪 ${esc(r.shopName)}</span>
+            </div>
+            <div style="font-size:12px;color:#64748b;margin:4px 0;">By: ${esc(r.requestedBy)} • Category: ${esc(r.category || "—")}</div>
+            ${r.description ? `<div style="font-size:12px;color:#475569;margin-bottom:6px;">${esc(r.description)}</div>` : ""}
+            <div style="margin:8px 0;">
+              ${(r.variants || []).map((v, vIdx) => `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 11px;border-radius:12px;background:#f8fafc;margin-bottom:5px;">
+                  <span style="font-size:12.5px;font-weight:700;color:#0f172a;">${esc(v.value)} ${esc(v.unit)} • Seller CP: <b style="color:#0D9488;">₹${v.cp}</b></span>
+                  <input id="pm-ph-vsp-${rIdx}-${vIdx}" type="number" placeholder="Set SP (₹)" style="width:120px;padding:6px 10px;border-radius:999px;border:1px solid #801830;font-size:12.5px;" />
+                </div>`).join("")}
+            </div>
+            ${seoBoxHtml("pm-phv-" + rIdx, r.seoTitle, r.seoDescription, r.seoKeywords, Boolean(r.seoTitle || r.seoDescription || r.seoKeywords), "")}
+            <div style="display:flex;gap:8px;margin-top:10px;">
+              <button type="button" onclick="window.pmPatchDecideVar(${Number(r.rowId)},'APPROVE',${rIdx},${(r.variants || []).length})" style="border:none;border-radius:999px;padding:7px 16px;background:#0D9488;color:#fff;font-weight:800;font-size:12.5px;cursor:pointer;">✓ Approve & Go Live</button>
+              <button type="button" onclick="window.pmPatchDecideVar(${Number(r.rowId)},'REJECT',${rIdx},0)" style="border:none;border-radius:999px;padding:7px 16px;background:#fee2e2;color:#991b1b;font-weight:800;font-size:12.5px;cursor:pointer;">✕ Reject</button>
+            </div>
+          </div>`).join("")
+        : `<div style="padding:16px;border-radius:16px;background:#f8fafc;color:#64748b;font-weight:700;">No pending new product/variant requests right now.</div>`);
+      return;
+    }
+
+    hubEl.innerHTML = bar + (hub.editReqs.length
+      ? hub.editReqs.map((r, idx) => `
+        <div style="background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:14px;margin-bottom:12px;box-shadow:0 4px 14px rgba(0,0,0,0.04);">
+          ${thumbHtml(r.image, r.productName)}
+          <div style="font-weight:800;color:#0f172a;font-size:15px;">${esc(r.productName)}
+            <span style="background:#f1f5f9;color:#801830;padding:2px 9px;border-radius:999px;font-size:11px;margin-left:4px;">🏪 ${esc(r.shopName)}</span>
+          </div>
+          <div style="font-size:12.5px;color:#475569;margin:5px 0;">
+            Stock: <b>${r.inStock ? "In Stock" : "Out of Stock"}</b> • Requested Seller CP: <b style="color:#0D9488;">₹${r.cp}</b>
+          </div>
+          <div style="margin:6px 0;">
+            <label style="font-size:12px;font-weight:700;color:#801830;">Set Customer Selling Price (₹)</label>
+            <input id="pm-ph-esp-${idx}" type="number" value="${r.currentSellingPrice || ""}" placeholder="Enter Selling Price" style="width:160px;margin-left:6px;padding:6px 10px;border-radius:999px;border:1px solid #801830;font-size:12.5px;" />
+          </div>
+          ${r.description ? `<div style="font-size:12px;color:#64748b;margin-bottom:6px;">Description: ${esc(r.description)}</div>` : ""}
+          ${seoBoxHtml("pm-phe-" + idx, r.seoTitle, r.seoDescription, r.seoKeywords, Boolean(r.seoTitle || r.seoDescription || r.seoKeywords), "")}
+          <div style="display:flex;gap:8px;margin-top:10px;">
+            <button type="button" onclick="window.pmPatchDecideEdit(${Number(r.rowId)},'APPROVE',${idx})" style="border:none;border-radius:999px;padding:7px 16px;background:#0D9488;color:#fff;font-weight:800;font-size:12.5px;cursor:pointer;">✓ Approve & Go Live</button>
+            <button type="button" onclick="window.pmPatchDecideEdit(${Number(r.rowId)},'REJECT',${idx})" style="border:none;border-radius:999px;padding:7px 16px;background:#fee2e2;color:#991b1b;font-weight:800;font-size:12.5px;cursor:pointer;">✕ Reject</button>
+          </div>
+        </div>`).join("")
+      : `<div style="padding:16px;border-radius:16px;background:#f8fafc;color:#64748b;font-weight:700;">No pending seller product edits right now.</div>`);
+  }
+
+  // ==================== 4. DEDUPLICATE SELLER & MANAGER HAMBURGER MENUS ====================
+  function syncPatch() {
+    const role = detectRole();
+    const drawer = document.getElementById("drawer") || document.querySelector("aside, nav");
+
+    if (drawer) {
+      drawer.querySelectorAll("[data-pm-hidden-dup='1']").forEach((el) => {
+        el.style.display = "";
+        delete el.dataset.pmHiddenDup;
+      });
+
+      const addVarBtn = document.getElementById("pm-pill-add-variants");
+      if (addVarBtn && !addVarBtn.dataset.pmUnifiedTxt) {
+        addVarBtn.dataset.pmUnifiedTxt = "1";
+        addVarBtn.textContent = "➕ Add Product & Variants";
+      }
+
+      drawer.querySelectorAll("button, a, div, li").forEach((el) => {
+        if (el.id && el.id.startsWith("pm-")) return;
+        if (el.closest("[id^='pm-']") || el.children.length > 2) return;
+        const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+
+        // Seller: hide duplicate native "+ Add New Products"
+        if (role === "SELLER" && /^\+?\s*Add\s+New\s+Products?$/i.test(txt)) {
+          el.style.display = "none";
+          el.dataset.pmHiddenDup = "1";
+        }
+        // Manager: relabel native "New Product Request" into the single unified Approval Hub
+        if (role === "MANAGER" && /^✅?\s*New\s+Product\s+Requests?$/i.test(txt) && !el.dataset.pmRelabeled) {
+          el.dataset.pmRelabeled = "1";
+          el.textContent = "✅ Product Requests & Approvals";
+        }
+      });
+    }
+
+    // Mount Unified Approval Hub inside Manager's "Product Requests & Approvals" screen
+    const existingHub = document.getElementById("pm-patch-unified-hub");
+    const heading = role === "MANAGER" ? findApprovalHeading() : null;
+    if (!heading) {
+      if (existingHub) existingHub.remove();
+      hub.loaded = false;
+    } else if (!existingHub) {
+      const box = document.createElement("div");
+      box.id = "pm-patch-unified-hub";
+      box.style.cssText = "margin:8px 0 14px;";
+      heading.insertAdjacentElement("afterend", box);
+      loadHubData(false);
+    }
+
+    injectSeoIntoOpenModals();
+  }
+
+  syncPatch();
+  let timer = null;
+  new MutationObserver((muts) => {
+    if (muts.every((m) => m.target && m.target.closest && m.target.closest("#pm-patch-unified-hub, .pm-patch-seo-box"))) return;
+    if (timer) return;
+    timer = setTimeout(() => { timer = null; syncPatch(); }, 250);
+  }).observe(document.body, { childList: true, subtree: true });
+})();
+</script>
 </body>
 </html>
