@@ -1947,7 +1947,7 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
   };
 })();
 </script>
-<!-- ==================== PRANAM MITHILA ALL-IN-ONE ADD-ONS (STRICT ROLE & SHOP LOCK) ==================== -->
+<!-- ==================== PRANAM MITHILA ALL-IN-ONE ADD-ONS (SHOP LOCK + DRAWER BADGE + MENU PENCIL) ==================== -->
 <script>
 (function () {
   const JOIN_FORM_URL =
@@ -1983,12 +1983,26 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
     return await res.json();
   }
 
-  // Read native drawer text ONLY (ignores our injected pm-* pills so Sellers are never misread as Managers)
   function getNativeDrawerText(drawer) {
     if (!drawer) return "";
     const clone = drawer.cloneNode(true);
     clone.querySelectorAll("[id^='pm-']").forEach((el) => el.remove());
     return (clone.textContent || "").replace(/\s+/g, " ").trim();
+  }
+
+  // Extract "Sonu kumar" cleanly from header badge "SELLER • Sonu kumar"
+  function readHeaderRoleAndName() {
+    const nodes = document.querySelectorAll("header *, .topbar *, [class*='header'] *, div, span, p");
+    for (const el of nodes) {
+      if (el.closest("[id^='pm-'], #drawer, aside, nav")) continue;
+      if (el.children.length > 0) continue;
+      const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+      const m = txt.match(/^(SELLER|MANAGER|RIDER)\s*[•·|\-–]\s*(.+)$/i);
+      if (m) {
+        return { role: m[1].toUpperCase(), name: m[2].trim() };
+      }
+    }
+    return { role: "", name: "" };
   }
 
   function detectSession() {
@@ -2000,12 +2014,31 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
     let shopId = "";
     let shopName = "";
 
+    const headerInfo = readHeaderRoleAndName();
+    if (headerInfo.role) role = headerInfo.role;
+    if (headerInfo.name) actorName = headerInfo.name;
+
+    // Native Drawer Heading always confirms exact role
+    const drawer = document.getElementById("drawer") || document.querySelector("aside, nav");
+    const nativeText = getNativeDrawerText(drawer);
+    if (/\bseller\s*menu\b/i.test(nativeText) || /finance\s*\(\s*cp\s*only\s*\)/i.test(nativeText)) {
+      role = "SELLER";
+    } else if (/\brider\s*menu\b/i.test(nativeText)) {
+      role = "RIDER";
+    } else if (/\bmanager\s*menu\b/i.test(nativeText)) {
+      role = "MANAGER";
+    }
+
     const extractObj = (obj, depth) => {
       if (!obj || typeof obj !== "object" || depth > 3) return;
+      // If object specifies a different user than headerInfo.name, skip stale storage object
+      const objName = String(obj.name || obj.fullName || "").trim();
+      if (headerInfo.name && objName && objName.toLowerCase() !== headerInfo.name.toLowerCase()) return;
+
       if (obj.role && !role) role = String(obj.role).toUpperCase();
       if (obj.username && !username) username = String(obj.username);
       if ((obj.userId || obj.id) && !userId) userId = String(obj.userId || obj.id);
-      if ((obj.name || obj.fullName) && !actorName) actorName = String(obj.name || obj.fullName);
+      if (objName && !actorName) actorName = objName;
       if (obj.phone && !phone) phone = String(obj.phone);
       if (obj.shopId && !shopId) shopId = String(obj.shopId);
       if ((obj.shopName || obj.shop) && !shopName) shopName = String(obj.shopName || obj.shop);
@@ -2014,12 +2047,10 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
       });
     };
 
-    // 1. Check global portal state if exposed
     [window.STATE, window.state, window.CURRENT_USER, window.currentUser, window.SESSION, window.session].forEach((g) => {
       try { if (g && typeof g === "object") extractObj(g, 0); } catch (_) {}
     });
 
-    // 2. Check browser storage
     [localStorage, sessionStorage].forEach((store) => {
       try {
         for (let i = 0; i < store.length; i++) {
@@ -2031,35 +2062,28 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
       } catch (_) {}
     });
 
-    // 3. Native Drawer Heading has highest priority (accurate immediately after switching accounts)
-    const drawer = document.getElementById("drawer") || document.querySelector("aside, nav");
-    const nativeText = getNativeDrawerText(drawer);
-    if (/\bseller\s*menu\b/i.test(nativeText) || /finance\s*\(\s*cp\s*only\s*\)/i.test(nativeText)) {
-      role = "SELLER";
-    } else if (/\brider\s*menu\b/i.test(nativeText)) {
-      role = "RIDER";
-    } else if (/\bmanager\s*menu\b/i.test(nativeText)) {
-      role = "MANAGER";
-    } else {
-      const headerText = (document.querySelector("header") || {}).textContent || "";
-      if (/\bSELLER\b/.test(headerText)) role = "SELLER";
-      else if (/\bRIDER\b/.test(headerText)) role = "RIDER";
-      else if (/\bMANAGER\b/.test(headerText)) role = "MANAGER";
-    }
-
-    const headerEl = document.querySelector("header");
-    const mainEl = document.querySelector("main") || document.body;
-    const headerHint = ((headerEl ? headerEl.textContent : "") + " " + (mainEl ? mainEl.textContent.slice(0, 600) : "")).trim();
-
     return {
       role: role || "NONE",
+      headerName: headerInfo.name || "",
       username,
       userId,
-      actorName: actorName || username || role,
+      actorName, // Never fall back to role name like "SELLER"
       phone,
       shopId,
-      shopName,
-      headerHint
+      shopName
+    };
+  }
+
+  function buildSessionPayload(sess) {
+    return {
+      actorRole: sess.role,
+      headerName: sess.headerName,
+      username: sess.username,
+      userId: sess.userId,
+      actorName: sess.actorName,
+      phone: sess.phone,
+      shopId: sess.shopId,
+      shopName: sess.shopName
     };
   }
 
@@ -2095,6 +2119,199 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
     document.getElementById(id + "-close").onclick = () => modal.remove();
     return document.getElementById(id + "-body");
   }
+
+  // ==================== SELLER SHOP CACHE & DRAWER SHOP NAME BADGE ====================
+  let sellerStateKey = "";
+  let sellerLockedShop = null;
+  let sellerProductsCache = [];
+  let sellerFetchPromise = null;
+
+  function ensureSellerDataLoaded(forceRefresh) {
+    const sess = detectSession();
+    if (sess.role !== "SELLER") {
+      sellerStateKey = "";
+      sellerLockedShop = null;
+      sellerProductsCache = [];
+      return Promise.resolve(null);
+    }
+    const key = [sess.headerName, sess.username, sess.userId, sess.shopId].join("|");
+    if (!forceRefresh && sellerStateKey === key && sellerLockedShop) {
+      return Promise.resolve({ lockedShop: sellerLockedShop, products: sellerProductsCache });
+    }
+    if (!forceRefresh && sellerFetchPromise && sellerStateKey === key) {
+      return sellerFetchPromise;
+    }
+
+    sellerStateKey = key;
+    sellerFetchPromise = api(Object.assign({ action: "pmGetProductsAndEdits" }, buildSessionPayload(sess)))
+      .then((data) => {
+        if (data && data.ok) {
+          sellerLockedShop = data.lockedShop || null;
+          sellerProductsCache = data.products || [];
+          updateDrawerShopBadge();
+        }
+        return data;
+      })
+      .catch(() => null);
+    return sellerFetchPromise;
+  }
+
+  function updateDrawerShopBadge() {
+    const drawer = document.getElementById("drawer") || document.querySelector("aside, nav");
+    if (!drawer) return;
+    const sess = detectSession();
+    const existing = document.getElementById("pm-seller-shop-badge");
+
+    if (sess.role !== "SELLER") {
+      if (existing) existing.remove();
+      return;
+    }
+
+    const shopLabel = (sellerLockedShop && sellerLockedShop.name) || sess.shopName || "Loading shop...";
+    if (existing) {
+      existing.innerHTML = `🏪 <span>${esc(shopLabel)}</span>`;
+      return;
+    }
+
+    const badge = document.createElement("div");
+    badge.id = "pm-seller-shop-badge";
+    badge.style.cssText =
+      "display:flex;align-items:center;gap:8px;margin:6px 0 12px;padding:9px 14px;" +
+      "border-radius:16px;background:linear-gradient(135deg,rgba(128,24,48,0.12),rgba(13,148,136,0.14));" +
+      "border:1px solid rgba(128,24,48,0.22);color:#801830;font-weight:800;font-size:13.5px;";
+    badge.innerHTML = `🏪 <span>${esc(shopLabel)}</span>`;
+
+    // Place right below the "X SELLER Menu" header bar
+    const headerRow = drawer.firstElementChild;
+    if (headerRow) headerRow.insertAdjacentElement("afterend", badge);
+    else drawer.prepend(badge);
+  }
+
+  // ==================== PENCIL EDIT BUTTON INSIDE LIVE SHOP PRODUCTS MENU ====================
+  function injectMenuEditPencils(isSeller) {
+    if (!isSeller) {
+      document.querySelectorAll(".pm-menu-pencil-btn").forEach((el) => el.remove());
+      return;
+    }
+
+    const nodes = Array.from(document.querySelectorAll("div, p, span, li"));
+    for (const el of nodes) {
+      if (el.closest("[id^='pm-'], #drawer, aside, nav, header")) continue;
+      if (el.querySelector(".pm-menu-pencil-btn")) continue;
+
+      const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (!txt || txt.length > 140) continue;
+      if (!/•\s*Your\s*CP\s*:\s*₹\s*\d+/i.test(txt)) continue;
+
+      const childHasMatch = Array.from(el.children).some((ch) =>
+        /•\s*Your\s*CP\s*:\s*₹\s*\d+/i.test((ch.textContent || "").replace(/\s+/g, " "))
+      );
+      if (childHasMatch) continue;
+
+      let card = el;
+      if (card.parentElement && !card.parentElement.closest("[id^='pm-']")) {
+        const pTxt = (card.parentElement.textContent || "").replace(/\s+/g, " ").trim();
+        const cpMatches = pTxt.match(/Your\s*CP\s*:/gi) || [];
+        if (cpMatches.length === 1 && pTxt.length <= 165) {
+          card = card.parentElement;
+        }
+      }
+      if (card.dataset.pmPencilAttached) continue;
+      card.dataset.pmPencilAttached = "1";
+
+      const m = txt.match(/^(.+?)\s*•\s*Your\s*CP\s*:\s*₹\s*(\d+(?:\.\d+)?)/i);
+      if (!m) continue;
+      const prodName = m[1].trim();
+      const prodCp = Number(m[2] || 0);
+
+      card.style.display = "flex";
+      card.style.alignItems = "center";
+      card.style.justifyContent = "space-between";
+      card.style.gap = "10px";
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "pm-menu-pencil-btn";
+      btn.title = "Edit Product (Needs Manager Approval)";
+      btn.textContent = "✏️ Edit";
+      btn.style.cssText =
+        "flex-shrink:0;border:1px solid rgba(128,24,48,0.28);border-radius:9999px;" +
+        "padding:5px 12px;background:rgba(128,24,48,0.10);color:#801830;" +
+        "font-weight:800;font-size:12px;cursor:pointer;white-space:nowrap;";
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        window.pmOpenSingleProductEdit(prodName, prodCp);
+      };
+      card.appendChild(btn);
+    }
+  }
+
+  window.pmOpenSingleProductEdit = async function (prodName, fallbackCp) {
+    const bodyEl = openModalShell("pm-single-edit-modal", "✏️ Edit Product (Needs Manager Approval)");
+    const data = await ensureSellerDataLoaded(false);
+    const list = (data && data.products) || sellerProductsCache || [];
+    const norm = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
+    const matched = list.find((p) => norm(p.name) === norm(prodName)) || {
+      id: "",
+      name: prodName,
+      shop: (sellerLockedShop && sellerLockedShop.name) || "",
+      cp: fallbackCp || 0,
+      image: "",
+      description: "",
+      inStock: true
+    };
+
+    bodyEl.innerHTML = `
+      <div style="margin-bottom:10px;padding:10px 12px;border-radius:14px;background:#f0fdfa;border:1px solid rgba(13,148,136,0.28);">
+        <div style="font-weight:800;color:#0f172a;font-size:14.5px;">${esc(matched.name)}</div>
+        <div style="font-size:11.5px;color:#0f766e;font-weight:700;">🏪 ${esc(matched.shop || (sellerLockedShop && sellerLockedShop.name) || "Your Shop")} • Changes go live once Manager approves.</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+        <div>
+          <label style="font-size:11.5px;font-weight:700;color:#475569;">Your Cost Price / CP (₹)</label>
+          <input id="pm-se-cp" type="number" value="${matched.cp}" style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;" />
+        </div>
+        <div>
+          <label style="font-size:11.5px;font-weight:700;color:#475569;">Stock Status</label>
+          <select id="pm-se-stock" style="width:100%;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;">
+            <option value="1" ${matched.inStock ? "selected" : ""}>In Stock</option>
+            <option value="0" ${!matched.inStock ? "selected" : ""}>Out of Stock</option>
+          </select>
+        </div>
+      </div>
+      <div style="margin-bottom:8px;">
+        <label style="font-size:11.5px;font-weight:700;color:#475569;">Image URL</label>
+        <input id="pm-se-img" value="${esc(matched.image)}" placeholder="https://..." style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:12.5px;" />
+      </div>
+      <div style="margin-bottom:12px;">
+        <label style="font-size:11.5px;font-weight:700;color:#475569;">Description</label>
+        <textarea id="pm-se-desc" rows="2" placeholder="Product description..." style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:14px;border:1px solid #cbd5e1;font-size:12.5px;">${esc(matched.description)}</textarea>
+      </div>
+      <div style="text-align:right;">
+        <button type="button" id="pm-se-submit" style="border:none;border-radius:9999px;padding:9px 20px;background:linear-gradient(135deg,#801830,#0D9488);color:#fff;font-weight:800;font-size:13px;cursor:pointer;">
+          📤 Send for Manager Approval
+        </button>
+      </div>`;
+
+    document.getElementById("pm-se-submit").onclick = async () => {
+      const sess = detectSession();
+      const res = await api(Object.assign({
+        action: "pmSaveProductEdit",
+        productId: matched.id,
+        productName: matched.name,
+        inStock: document.getElementById("pm-se-stock").value === "1",
+        cp: Number(document.getElementById("pm-se-cp").value || 0),
+        image: document.getElementById("pm-se-img").value.trim(),
+        description: document.getElementById("pm-se-desc").value.trim()
+      }, buildSessionPayload(sess)));
+      alert(res.message || res.error || "Submitted");
+      if (res.ok) {
+        const m = document.getElementById("pm-single-edit-modal");
+        if (m) m.remove();
+      }
+    };
+  };
 
   // ==================== 1. LOGIN PILL: "Seller on Pranam Mithila" (Google Form) ====================
   function injectSellerPill() {
@@ -2235,22 +2452,17 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
     );
 
     try {
-      const data = await api({
-        action: "pmGetProductsAndEdits",
-        actorRole: sess.role,
-        username: sess.username,
-        userId: sess.userId,
-        actorName: sess.actorName,
-        phone: sess.phone,
-        shopId: sess.shopId,
-        shopName: sess.shopName,
-        headerHint: sess.headerHint
-      });
+      const data = await api(Object.assign({ action: "pmGetProductsAndEdits" }, buildSessionPayload(sess)));
       if (!data.ok) {
         bodyEl.innerHTML = `<p style="color:#dc2626;">${esc(data.error || "Failed to load products")}</p>`;
         return;
       }
       cachedProducts = data.products || [];
+      if (!isManager && data.lockedShop) {
+        sellerLockedShop = data.lockedShop;
+        sellerProductsCache = cachedProducts;
+        updateDrawerShopBadge();
+      }
       renderProductList(bodyEl, isManager, "", data.lockedShop);
     } catch (err) {
       bodyEl.innerHTML = `<p style="color:#dc2626;">Error: ${esc(err.message)}</p>`;
@@ -2329,14 +2541,8 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
     const p = cachedProducts.find((x) => x.id === prodId);
     if (!p) return;
     const sess = detectSession();
-    const res = await api({
+    const res = await api(Object.assign({
       action: "pmSaveProductEdit",
-      actorRole: sess.role,
-      username: sess.username,
-      actorName: sess.actorName,
-      shopId: sess.shopId,
-      shopName: p.shop,
-      headerHint: sess.headerHint,
       productId: p.id,
       productName: p.name,
       inStock: !p.inStock,
@@ -2344,7 +2550,7 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
       cp: p.cp,
       image: p.image,
       description: p.description
-    });
+    }, buildSessionPayload(sess)));
     alert(res.message || res.error || "Updated");
     window.pmOpenProductEditorModal();
   };
@@ -2354,14 +2560,8 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
     if (!p) return;
     const sess = detectSession();
     const priceEl = document.getElementById("pm-ep-price-" + idx);
-    const res = await api({
+    const res = await api(Object.assign({
       action: "pmSaveProductEdit",
-      actorRole: sess.role,
-      username: sess.username,
-      actorName: sess.actorName,
-      shopId: sess.shopId,
-      shopName: p.shop,
-      headerHint: sess.headerHint,
       productId: p.id,
       productName: p.name,
       inStock: document.getElementById("pm-ep-stock-" + idx).value === "1",
@@ -2369,7 +2569,7 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
       cp: Number(document.getElementById("pm-ep-cp-" + idx).value || 0),
       image: document.getElementById("pm-ep-img-" + idx).value.trim(),
       description: document.getElementById("pm-ep-desc-" + idx).value.trim()
-    });
+    }, buildSessionPayload(sess)));
     alert(res.message || res.error || "Saved");
     window.pmOpenProductEditorModal();
   };
@@ -2527,7 +2727,7 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
     window.pmOpenCodManagementModal();
   };
 
-  // ==================== 7. ADD PRODUCT & VARIANTS (FIXED FOR SELLER: LOCKED SHOP, CP-ONLY, NO APPROVAL TAB) ====================
+  // ==================== 7. ADD PRODUCT & VARIANTS (LOCKED SHOP & CP-ONLY FOR SELLER) ====================
   let builderMeta = { lockedShop: null, shops: [], categories: [], pendingRequests: [] };
   let variantRows = [];
   let currentBuilderIsManager = false;
@@ -2599,18 +2799,14 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
     const bodyEl = openModalShell("pm-var-builder-modal", "🧩 Add Product & Variants");
 
     try {
-      const data = await api({
-        action: "pmGetVariantBuilderMeta",
-        actorRole: sess.role,
-        username: sess.username,
-        userId: sess.userId,
-        actorName: sess.actorName,
-        phone: sess.phone,
-        shopId: sess.shopId,
-        shopName: sess.shopName,
-        headerHint: sess.headerHint
-      });
-      if (data && data.ok) builderMeta = data;
+      const data = await api(Object.assign({ action: "pmGetVariantBuilderMeta" }, buildSessionPayload(sess)));
+      if (data && data.ok) {
+        builderMeta = data;
+        if (!isManager && data.lockedShop) {
+          sellerLockedShop = data.lockedShop;
+          updateDrawerShopBadge();
+        }
+      }
     } catch (_) {}
 
     const pendingCount = (builderMeta.pendingRequests || []).length;
@@ -2647,7 +2843,7 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
 
     variantRows = [{ unit: "gm", value: "", price: "", cp: "", trayOpen: false }];
 
-    const locked = builderMeta.lockedShop;
+    const locked = builderMeta.lockedShop || sellerLockedShop;
     const lockedShopName = (locked && locked.name) || sess.shopName || "";
     const shopControlHtml = isManager
       ? `<select id="pm-vb-shop" style="width:100%;padding:8px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:13px;">
@@ -2724,22 +2920,15 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
       return alert(isManager ? "Enter Size value and Selling Price > 0." : "Enter Size value and your Cost Price (CP) > 0.");
     }
 
-    const res = await api({
+    const res = await api(Object.assign({
       action: "pmSaveProductWithVariants",
-      actorRole: sess.role,
-      username: sess.username,
-      userId: sess.userId,
-      actorName: sess.actorName,
-      phone: sess.phone,
-      shopId: sess.shopId,
       shopName,
-      headerHint: sess.headerHint,
       category,
       baseName,
       image,
       description,
       variants: cleanVars
-    });
+    }, buildSessionPayload(sess)));
 
     alert(res.message || res.error || "Saved");
     if (res.ok) document.getElementById("pm-var-builder-modal").remove();
@@ -2871,34 +3060,36 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
     loadOfferMeta();
   }
 
-  // ==================== 9. STRICT ROLE-BASED DRAWER SYNC ====================
+  // ==================== 9. STRICT ROLE-BASED DRAWER & MENU SYNC ====================
   function removeIfPresent(ids) {
     ids.forEach((id) => { const el = document.getElementById(id); if (el) el.remove(); });
   }
 
   function syncPortalUI() {
     injectSellerPill();
-    const drawer = document.getElementById("drawer") || document.querySelector("aside, nav");
-    if (!drawer) return;
-
     const sess = detectSession();
     const isManager = sess.role === "MANAGER";
     const isSeller = sess.role === "SELLER";
 
     injectIntoPromoPanel(isManager);
+    injectMenuEditPencils(isSeller);
 
-    // Strip all Manager-only pills whenever NOT Manager
+    if (isSeller) ensureSellerDataLoaded(false);
+
+    const drawer = document.getElementById("drawer") || document.querySelector("aside, nav");
+    if (!drawer) return;
+
+    updateDrawerShopBadge();
+
     if (!isManager) {
       removeIfPresent(["pm-nav-onboarding", "pm-pill-prod-approvals", "pm-pill-cod-mgmt"]);
     }
 
-    // Strip product pills if Rider or logged out
     if (!isManager && !isSeller) {
-      removeIfPresent(["pm-pill-stock-editor", "pm-pill-add-variants"]);
+      removeIfPresent(["pm-pill-stock-editor", "pm-pill-add-variants", "pm-seller-shop-badge"]);
       return;
     }
 
-    // Shown to Seller & Manager
     if (!document.getElementById("pm-pill-stock-editor")) {
       drawer.appendChild(makePillBtn(
         "pm-pill-stock-editor", "📦 Stock & Edit Products", "rgba(128,24,48,0.10)", "#801830",
@@ -2913,7 +3104,6 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
       ));
     }
 
-    // Shown ONLY to Manager
     if (isManager) {
       if (!document.getElementById("pm-nav-onboarding")) {
         drawer.appendChild(makePillBtn(
