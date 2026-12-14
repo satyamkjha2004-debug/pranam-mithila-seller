@@ -3581,5 +3581,263 @@ function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
   }).observe(document.body, { childList: true, subtree: true });
 })();
 </script>
+<!-- ==================== BOTTOM PATCH: GALLERY PHOTO UPLOADER + PRIVATE DRIVE LINK BLOCKER ==================== -->
+<script>
+(function () {
+  function getScriptUrl() {
+    if (window.SCRIPT_URL) return window.SCRIPT_URL;
+    if (window.API_URL) return window.API_URL;
+    const saved = localStorage.getItem("pm_script_url");
+    if (saved) return saved;
+    for (const s of document.querySelectorAll("script")) {
+      const m = (s.textContent || "").match(/https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec/);
+      if (m) return m[0];
+    }
+    return "";
+  }
+
+  function extractDriveId(url) {
+    const s = String(url || "").trim();
+    const m1 = s.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
+    if (m1) return m1[1];
+    const m2 = s.match(/drive\.google\.com\/(?:open|uc|thumbnail)\?[^#\s]*id=([a-zA-Z0-9_-]+)/i);
+    if (m2) return m2[1];
+    return "";
+  }
+
+  function normalizeImgUrl(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return { primary: "", fallback: "", isDrive: false };
+    if (s.startsWith("data:image/")) return { primary: s, fallback: "", isDrive: false };
+    const id = extractDriveId(s);
+    if (id) {
+      return {
+        primary: "https://lh3.googleusercontent.com/d/" + id + "=w500",
+        fallback: "https://drive.google.com/thumbnail?id=" + id + "&sz=w500",
+        isDrive: true
+      };
+    }
+    return { primary: s, fallback: "", isDrive: false };
+  }
+
+  function compressImageToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Could not read file."));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Invalid image file."));
+        img.onload = () => {
+          const maxDim = 800;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+          resolve({
+            base64: dataUrl.split(",")[1],
+            mimeType: "image/jpeg",
+            fileName: (file.name || "photo").replace(/\.[^.]+$/, "") + ".jpg"
+          });
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function isImageUrlInput(el) {
+    if (!el || el.tagName !== "INPUT") return false;
+    const type = (el.type || "text").toLowerCase();
+    if (!["text", "url", ""].includes(type)) return false;
+    if (el.id === "pm-vb-img" || el.id === "pm-se-img" || /^pm-ep-img-\d+$/.test(el.id)) return true;
+
+    const ph = (el.placeholder || "").toLowerCase();
+    const idn = ((el.id || "") + " " + (el.name || "")).toLowerCase();
+    if (ph.includes("image") || ph.includes("/images/") || idn.includes("img") || idn.includes("image")) return true;
+
+    const prev = el.previousElementSibling;
+    if (prev && /image\s*url|product\s*image|photo\s*url/i.test(prev.textContent || "")) return true;
+    return false;
+  }
+
+  function attachUploader(input) {
+    if (input.dataset.pmUploaderReady === "1") return;
+    input.dataset.pmUploaderReady = "1";
+
+    const bar = document.createElement("div");
+    bar.className = "pm-img-uploader-bar";
+    bar.style.cssText =
+      "display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:6px 0 4px;";
+
+    const fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.accept = "image/*";
+    fileInput.style.display = "none";
+
+    const uploadBtn = document.createElement("button");
+    uploadBtn.type = "button";
+    uploadBtn.textContent = "📷 Upload Photo";
+    uploadBtn.style.cssText =
+      "border:none;border-radius:9999px;padding:6px 14px;background:linear-gradient(135deg,#801830,#0D9488);" +
+      "color:#fff;font-weight:800;font-size:12px;cursor:pointer;box-shadow:0 3px 10px rgba(128,24,48,0.18);";
+
+    const thumb = document.createElement("img");
+    thumb.style.cssText =
+      "display:none;width:44px;height:44px;border-radius:10px;object-fit:cover;border:1px solid #cbd5e1;background:#fff;";
+
+    const status = document.createElement("span");
+    status.style.cssText = "font-size:11.5px;font-weight:700;color:#64748b;";
+    status.textContent = "Pick from phone gallery (auto-public)";
+
+    bar.appendChild(fileInput);
+    bar.appendChild(uploadBtn);
+    bar.appendChild(thumb);
+    bar.appendChild(status);
+    input.insertAdjacentElement("afterend", bar);
+
+    function validateUrlValue() {
+      const val = (input.value || "").trim();
+      delete input.dataset.pmImgBad;
+      if (!val) {
+        thumb.style.display = "none";
+        status.style.color = "#64748b";
+        status.textContent = "Pick from phone gallery (auto-public)";
+        return;
+      }
+
+      const norm = normalizeImgUrl(val);
+      status.style.color = "#475569";
+      status.textContent = "Checking image visibility...";
+
+      let triedFallback = false;
+      thumb.onload = () => {
+        delete input.dataset.pmImgBad;
+        thumb.style.display = "inline-block";
+        status.style.color = "#0D9488";
+        status.textContent = "✅ Public photo ready";
+      };
+      thumb.onerror = () => {
+        if (!triedFallback && norm.fallback) {
+          triedFallback = true;
+          thumb.src = norm.fallback;
+          return;
+        }
+        thumb.style.display = "none";
+        input.dataset.pmImgBad = "1";
+        status.style.color = "#dc2626";
+        status.textContent = norm.isDrive
+          ? "🚫 PRIVATE Google Drive link! Tap '📷 Upload Photo' instead."
+          : "⚠️ Broken image link! Tap '📷 Upload Photo' instead.";
+      };
+      thumb.src = norm.primary;
+    }
+
+    uploadBtn.onclick = (e) => {
+      e.preventDefault();
+      fileInput.value = "";
+      fileInput.click();
+    };
+
+    fileInput.onchange = async () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      const url = getScriptUrl();
+      if (!url) return alert("Apps Script URL not found.");
+
+      uploadBtn.disabled = true;
+      uploadBtn.textContent = "⏳ Uploading...";
+      status.style.color = "#0D9488";
+      status.textContent = "Compressing & making photo public...";
+
+      try {
+        const compressed = await compressImageToBase64(file);
+        const res = await fetch(url, {
+          method: "POST",
+          body: JSON.stringify({
+            action: "pmUploadProductImage",
+            fileName: compressed.fileName,
+            mimeType: compressed.mimeType,
+            base64: compressed.base64
+          })
+        });
+        const data = await res.json();
+        if (!data || !data.ok || !data.url) {
+          throw new Error((data && data.error) || "Upload failed");
+        }
+        input.value = data.url;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        validateUrlValue();
+      } catch (err) {
+        status.style.color = "#dc2626";
+        status.textContent = "❌ " + err.message;
+        alert("Photo upload failed: " + err.message);
+      } finally {
+        uploadBtn.disabled = false;
+        uploadBtn.textContent = "📷 Upload Photo";
+      }
+    };
+
+    let vTimer = null;
+    input.addEventListener("input", () => {
+      clearTimeout(vTimer);
+      vTimer = setTimeout(validateUrlValue, 450);
+    });
+
+    if (input.value && input.value.trim()) validateUrlValue();
+  }
+
+  // Block accidental submission if a seller pasted a private/broken Drive link
+  document.addEventListener(
+    "click",
+    (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest("button") : null;
+      if (!btn) return;
+      const txt = (btn.textContent || "").trim();
+      if (!/submit|save|send\s+for\s+manager/i.test(txt)) return;
+
+      const scope =
+        btn.closest("div[style*='border-radius:16px'], [id^='pm-'], form, section, .card") ||
+        document.body;
+      const badInput = scope.querySelector("input[data-pm-img-bad='1']");
+      if (badInput) {
+        e.preventDefault();
+        e.stopPropagation();
+        alert(
+          "🚫 Your Image URL is PRIVATE or broken and will not show to customers.\n\n" +
+          "Please tap the '📷 Upload Photo' button to upload the image directly from your phone gallery."
+        );
+        badInput.focus();
+      }
+    },
+    true
+  );
+
+  function scanImageInputs() {
+    document.querySelectorAll("input").forEach((el) => {
+      if (isImageUrlInput(el)) attachUploader(el);
+    });
+  }
+
+  scanImageInputs();
+  let t = null;
+  new MutationObserver((muts) => {
+    if (muts.every((m) => m.target && m.target.closest && m.target.closest(".pm-img-uploader-bar"))) return;
+    if (t) return;
+    t = setTimeout(() => { t = null; scanImageInputs(); }, 250);
+  }).observe(document.body, { childList: true, subtree: true });
+})();
+</script>
 </body>
 </html>
